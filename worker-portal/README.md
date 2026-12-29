@@ -1,4 +1,3 @@
-FieldSync PWA - Field Service Management Application
 
 A Progressive Web App designed for field service workers that works seamlessly offline and online.
 
