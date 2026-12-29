@@ -4,7 +4,7 @@ import user_icon from '../Assets/person.png'
 import email_icon from '../Assets/email.png'
 import password_icon from '../Assets/password.png'
 
-const LoginSignup = () => {
+const LoginSignup = ({ onLogin }) => {
     const [action, setAction] = useState("Login");
     const [name, setName] = useState("");
     const [email, setEmail] = useState("");
@@ -33,6 +33,20 @@ const LoginSignup = () => {
         setError(message);
     };
 
+    const handleSubmit = () => {
+    if (!email.trim() || !password.trim()) {
+        setError("Please enter your email and password.");
+        return;
+    }
+
+    if (action === "Sign Up" && !name.trim()) {
+        setError("Please enter your full name.");
+        return;
+    }
+
+    setError("");
+    onLogin();
+};
     return (
         <div className='container'>
             <div className="header">
@@ -95,7 +109,7 @@ const LoginSignup = () => {
                 </div>
             }
 
-            <div className="submit-container">
+                       <div className="submit-container">
                 <div
                     className={action === "Login" ? "submit gray" : "submit"}
                     onClick={() => {
@@ -109,8 +123,12 @@ const LoginSignup = () => {
                 <div
                     className={action === "Sign Up" ? "submit gray" : "submit"}
                     onClick={() => {
-                        setAction("Login");
-                        setError("");
+                        if (action === "Login") {
+                            handleSubmit();
+                        } else {
+                            setAction("Login");
+                            setError("");
+                        }
                     }}
                 >
                     Login
@@ -119,5 +137,6 @@ const LoginSignup = () => {
         </div>
     )
 }
+
 
 export default LoginSignup
