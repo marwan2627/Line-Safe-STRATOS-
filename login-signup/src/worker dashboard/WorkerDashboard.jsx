@@ -1,3 +1,4 @@
+import linesafeLogo from '../Components/Assets/linesafe-logo.png';
 import React, { useState, useEffect } from 'react'
 import './WorkerDashboard.css'
 
@@ -568,8 +569,9 @@ const Photos = () => (
       <header className="header">
         <div className="container">
           <nav className="navbar">
-            <a href="#" className="navbar-brand" onClick={(e) => {e.preventDefault(); setCurrentPage('dashboard')}}>
-              LineSafe
+            <a href="#" className="navbar-brand" onClick={(e) => { e.preventDefault();setCurrentPage('dashboard');}}>
+              <img src={linesafeLogo} alt="LineSafe Logo" className="navbar-logo" />
+              <span>LineSafe</span>
             </a>
             <div className="navbar-menu">
               <a 

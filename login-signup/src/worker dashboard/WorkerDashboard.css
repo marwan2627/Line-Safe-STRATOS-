@@ -153,6 +153,9 @@ body {
   font-weight: 700;
   color: var(--primary);
   text-decoration: none;
+  margin-right: auto;
+  position: absolute;
+  left: 20px;
 }
 
 .navbar-menu {
@@ -514,4 +517,16 @@ body {
     align-items: flex-start;
     gap: 0.5rem;
   }
+}
+.navbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.navbar-logo {
+  width: 45px;
+  height: 45px;
+  object-fit: contain;
+  display: block;
 }

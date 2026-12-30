@@ -1,3 +1,4 @@
+import linesafeLogo from '../Assets/linesafe-logo.png';
 import React, { useState } from 'react'
 import './LoginSignup.css'
 import user_icon from '../Assets/person.png'
@@ -48,8 +49,9 @@ const LoginSignup = ({ onLogin }) => {
     onLogin();
 };
     return (
-        <div className='container'>
+        <div className='login-container'>
             <div className="header">
+                <img src={linesafeLogo} alt="LineSafe Logo" className="linesafe-logo" />
                 <div className="text">{action}</div>
                 <div className="underline"></div>
             </div>
