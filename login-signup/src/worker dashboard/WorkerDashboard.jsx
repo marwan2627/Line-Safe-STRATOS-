@@ -1,7 +1,6 @@
 import linesafeLogo from '../Components/Assets/linesafe-logo.png';
 import React, { useState, useEffect } from 'react'
 import './WorkerDashboard.css'
-
 function App() {
   const [currentPage, setCurrentPage] = useState('dashboard')
   const [isOnline, setIsOnline] = useState(navigator.onLine)
@@ -23,7 +22,6 @@ function App() {
   const [filterPriority, setFilterPriority] = useState('all')
   const [taskStatusFilter, setTaskStatusFilter] = useState('all')
   const [sosStatus, setSosStatus] = useState('inactive')
-
   // Check online status
   useEffect(() => {
     const handleOnline = () => setIsOnline(true)
@@ -89,6 +87,7 @@ function App() {
   }, []);
 
   // Simulate GPS location
+  // Listen for Firebase authentication
   const getCurrentLocation = () => {
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
@@ -620,27 +619,98 @@ const SOS = () => (
   </div>
 )
   // Settings Component
-  const Settings = () => (
+ 
+const Settings = () => {
+  const [notifications, setNotifications] = React.useState({
+    assignments: true,
+    safety: true,
+    updates: true,
+    taskStatus: true
+  });
+
+  const toggleNotification = (key) => {
+    setNotifications(prev => ({
+      ...prev,
+      [key]: !prev[key]
+    }));
+  };
+
+  return (
     <div>
       <h2 className="section-title">Settings</h2>
-      
+
       <div className="card">
-        <h3>App Information</h3>
-        <div className="settings-info">
-          <p><strong>App Name:</strong> LineSafe</p>
-          <p><strong>Version:</strong> 1.0.0</p>
-          <p><strong>Status:</strong> {isOnline ? 'Online' : 'Offline'}</p>
+        <h3>👤 Worker Profile</h3>
+      <div className="settings-info">
+  <p><strong>Name:</strong> Worker Name</p>
+  <p><strong>Worker ID:</strong> Not assigned</p>
+  <p><strong>Email:</strong> Not available</p>
+</div>
+        <button className="btn btn-primary"
+          onClick={() => alert("Profile editing will be available soon.")}>
+          Edit Profile
+        </button>
+        <button className="btn btn-secondary"
+          onClick={() => alert("Password change will be connected to Firebase.")}>
+          Change Password
+        </button>
+      </div>
+
+      <div className="card">
+        <h3>🔔 Notification Settings</h3>
+        {[
+          ["assignments", "New assignment added"],
+          ["safety", "Important safety alerts"],
+          ["updates", "Work updates"],
+          ["taskStatus", "Task status notifications"]
+        ].map(([key, label]) => (
+          <div className="status-item" key={key}>
+            <span>{label}</span>
+            <button
+              className={`btn ${notifications[key] ? "btn-success" : "btn-secondary"}`}
+              onClick={() => toggleNotification(key)}
+            >
+              {notifications[key] ? "ON" : "OFF"}
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <div className="card">
+        <h3>📍 Location Settings</h3>
+        <p>Manage location sharing for worker monitoring.</p>
+        <button className="btn btn-primary"
+          onClick={() => alert("Location permission can be managed through your browser settings.")}>
+          Manage Location
+        </button>
+      </div>
+
+      <div className="card">
+        <h3>🛡️ Safety Settings</h3>
+        <div className="settings-actions">
+          <button className="btn btn-secondary" onClick={() => alert("Emergency contact details")}>Emergency Contact</button>
+          <button className="btn btn-secondary" onClick={() => alert("SOS assistance information")}>SOS Assistance</button>
+          <button className="btn btn-secondary" onClick={() => alert("Safety guidelines")}>Safety Guidelines</button>
+          <button className="btn btn-secondary" onClick={() => alert("Emergency reporting history")}>Emergency History</button>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3>⚙️ General Settings</h3>
+        <div className="settings-actions">
+          <button className="btn btn-secondary" onClick={() => alert("Language settings")}>Language</button>
+          <button className="btn btn-secondary" onClick={() => alert("Theme settings")}>Theme</button>
+          <button className="btn btn-secondary" onClick={() => alert("Help and support")}>Help & Support</button>
+          <button className="btn btn-secondary" onClick={() => alert("Privacy policy")}>Privacy Policy</button>
+          <button className="btn btn-secondary" onClick={() => alert("Terms and conditions")}>Terms & Conditions</button>
         </div>
       </div>
 
       {showInstallButton && (
         <div className="card">
           <h3>Install App</h3>
-          <p>Install LineSafe on your device for quick access</p>
-          <button 
-            className="btn btn-primary"
-            onClick={showInstallPrompt}
-          >
+          <p>Install LineSafe on your device for quick access.</p>
+          <button className="btn btn-primary" onClick={showInstallPrompt}>
             📲 Install App
           </button>
         </div>
@@ -649,43 +719,36 @@ const SOS = () => (
       <div className="card">
         <h3>Data Management</h3>
         <div className="settings-actions">
-          <button 
-            className="btn btn-primary"
-            onClick={syncData}
-          >
-            🔁 Sync Data Now
-          </button>
-          <button 
-            className="btn btn-secondary"
-            onClick={() => showBrowserNotification('Test Notification', 'This is a test push notification!')}
-          >
+          <button className="btn btn-primary" onClick={syncData}>🔁 Sync Data Now</button>
+          <button className="btn btn-secondary"
+            onClick={() => showBrowserNotification("Test Notification", "This is a test push notification!")}>
             📢 Test Notification
           </button>
-          <button 
-            className="btn btn-secondary"
-            onClick={exportData}
-          >
-            📤 Export Data
-          </button>
-          <button 
-            className="btn btn-danger"
-            onClick={clearAllData}
-          >
-            🗑️ Clear All Data
-          </button>
+          <button className="btn btn-secondary" onClick={exportData}>📤 Export Data</button>
+          <button className="btn btn-danger" onClick={clearAllData}>🗑️ Clear All Data</button>
         </div>
       </div>
 
       <div className="card">
-        <h3>About LineSafe</h3>
-        <p>
-          LineSafe is a Progressive Web App designed for field service workers. 
-          It works offline and syncs data when online.
-        </p>
-      </div>
-    </div>
-  )
+  <h3>About LineSafe</h3>
+  <p>
+    LineSafe is a Progressive Web App designed for field service workers.
+    It works offline and syncs data when online.
+  </p>
+</div>
 
+<div className="card">
+  <h3>🚪 Logout</h3>
+  <button
+    className="btn btn-danger"
+    onClick={() => alert("Logout feature is not connected yet.")}
+  >
+    Logout
+  </button>
+</div>
+    </div>
+  );
+};
   // Render current page
   const renderPage = () => {
     switch(currentPage) {
