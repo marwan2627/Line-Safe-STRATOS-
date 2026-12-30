@@ -530,3 +530,28 @@ body {
   object-fit: contain;
   display: block;
 }
+/* SOS Emergency Page */
+.sos-emergency {
+  text-align: center;
+}
+
+.sos-emergency .stat-number {
+  font-size: 32px;
+  font-weight: 700;
+  margin: 15px 0;
+}
+
+.sos-emergency .btn-danger {
+  background-color: #dc2626;
+  color: white;
+  border: none;
+  padding: 14px 28px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 16px;
+  margin: 10px;
+}
+
+.sos-emergency .btn-danger:hover {
+  background-color: #b91c1c;
+}

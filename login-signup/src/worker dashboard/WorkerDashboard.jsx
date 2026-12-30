@@ -13,6 +13,7 @@ function App() {
     location: ''
   })
   const [tasks, setTasks] = useState([])
+
   const [photos, setPhotos] = useState([])
   const [notifications, setNotifications] = useState([])
   const [syncStatus, setSyncStatus] = useState('idle')
@@ -20,6 +21,7 @@ function App() {
   const [showInstallButton, setShowInstallButton] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [filterPriority, setFilterPriority] = useState('all')
+  const [taskStatusFilter, setTaskStatusFilter] = useState('all')
   const [sosStatus, setSosStatus] = useState('inactive')
 
   // Check online status
@@ -132,6 +134,7 @@ function App() {
       ...formData,
       createdAt: new Date().toISOString(),
       status: 'pending',
+      progressStatus: 'assigned',
       synced: false
     }
     
@@ -146,6 +149,20 @@ function App() {
     addNotification('Task saved successfully', 'success')
     setCurrentPage('tasks')
   }
+  // Update Task Progress
+    const updateTaskProgress = (taskId, nextStatus) => {
+      setTasks(prev =>
+        prev.map(task =>
+          task.id === taskId
+            ? {
+                ...task,
+                progressStatus: nextStatus,
+                status: nextStatus === 'completed' ? 'completed' : 'pending'
+              }
+            : task
+        )
+      )
+    }
 
   // Add notification
   const addNotification = (message, type) => {
@@ -265,11 +282,15 @@ function App() {
 
   // Filter tasks
   const filteredTasks = tasks.filter(task => {
-    const matchesSearch = task.title.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                         task.description.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesFilter = filterPriority === 'all' || task.priority === filterPriority;
-    return matchesSearch && matchesFilter;
-  });
+  const matchesSearch = task.title.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                       task.description.toLowerCase().includes(searchTerm.toLowerCase());
+
+  const matchesFilter = filterPriority === 'all' || task.priority === filterPriority;
+
+  const matchesStatus = taskStatusFilter === 'all' || task.status === taskStatusFilter;
+
+  return matchesSearch && matchesFilter && matchesStatus;
+});
 
   // Dashboard Component
   const Dashboard = () => {
@@ -288,11 +309,23 @@ const totalPhotos = photos.length
             <h3>Total Assignments</h3>
             <p className="stat-number">{totalTasks}</p>
           </div>
-          <div className="stat-card">
+          <div className="stat-card"
+            onClick={() => {
+              setTaskStatusFilter('pending')
+              setCurrentPage('tasks')
+            }}
+            style={{ cursor: 'pointer' }}
+          >
             <h3>Pending Tasks</h3>
             <p className="stat-number">{pendingTasks}</p>
           </div>
-          <div className="stat-card">
+          <div className="stat-card"
+            onClick={() => {
+              setTaskStatusFilter('completed')
+              setCurrentPage('tasks')
+            }}
+            style={{ cursor: 'pointer' }}
+         >
             <h3>Completed Tasks</h3>
             <p className="stat-number">{completedTasks}</p>
           </div>
@@ -366,6 +399,17 @@ const totalPhotos = photos.length
       <section className="card">
         <h3>Assignment Filters</h3>
         <div className="form-group">
+          <select
+            value={taskStatusFilter}
+            onChange={(e) => setTaskStatusFilter(e.target.value)}
+            className="form-control"
+          >
+            <option value="all">All Tasks</option>
+            <option value="pending">Pending Tasks</option>
+            <option value="completed">Completed Tasks</option>
+          </select>
+        </div>
+        <div className="form-group">
           <input
             type="text"
             placeholder="Search assignments..."
@@ -406,6 +450,21 @@ const totalPhotos = photos.length
                   </span>
                 </div>
                 <p>{task.description}</p>
+                <div className="task-progress">
+                  <h4>Task Progress</h4>
+
+                  <select
+                    value={task.progressStatus || 'assigned'}
+                    onChange={(e) => updateTaskProgress(task.id, e.target.value)}
+                    className="form-control"
+                    disabled={task.status === 'completed'}
+                  >
+                    <option value="assigned">Assigned</option>
+                    <option value="reached">Reached Location</option>
+                    <option value="in-progress">Work in Progress</option>
+                    <option value="completed">Completed</option>
+                  </select>
+                </div>
                 <div className="task-meta">
                   <span>{formatDate(task.createdAt)}</span>
                   {task.synced ? (
@@ -480,7 +539,86 @@ const Photos = () => (
       </section>
     </div>
   )
+// SOS Emergency Component
+const SOS = () => (
+  <div className="sos-emergency">
+    <h2 className="section-title">Emergency SOS</h2>
 
+    <div className="card">
+      <h3>SOS Status</h3>
+
+      <p className="stat-number">
+        {sosStatus === 'active' ? 'Active' : 'Inactive'}
+      </p>
+
+      <p>
+        {sosStatus === 'active'
+          ? 'Emergency mode is currently active.'
+          : 'You are currently safe. No emergency reported.'}
+      </p>
+
+      <button
+        className="btn btn-danger"
+        onClick={() => setSosStatus('active')}
+      >
+        🚨 Send SOS Alert
+      </button>
+
+      {sosStatus === 'active' && (
+        <button
+          className="btn btn-secondary"
+          onClick={() => setSosStatus('inactive')}
+        >
+                    Deactivate SOS
+        </button>
+      )}
+       </div>
+       <div className="card">
+    <h3>📍 Worker Location</h3>
+    <button
+  className="btn btn-primary"
+  onClick={() => {
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setLocation({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude
+        })
+      },
+      () => {
+        alert('Unable to access location. Please allow location permission.')
+      }
+    )
+  }}
+>
+  Get Current Location
+</button>
+
+    {location ? (
+    <div>
+      <p><strong>Status:</strong> Location Available</p>
+      <p>
+        <strong>Latitude:</strong> {location.latitude.toFixed(4)}
+      </p>
+      <p>
+        <strong>Longitude:</strong> {location.longitude.toFixed(4)}
+      </p>
+      </div>
+     ) : (
+    <p>Location not available. Please enable location access.</p>
+    )}
+    </div>
+    <div className="card">
+      <h3>Emergency Help</h3>
+      <p>If you face an emergency while working, contact your supervisor.</p>
+
+      <div className="settings-info">
+        <p><strong>Supervisor:</strong> Site Supervisor</p>
+        <p><strong>Emergency Service:</strong> 112</p>
+      </div>
+    </div>
+  </div>
+)
   // Settings Component
   const Settings = () => (
     <div>
@@ -555,6 +693,8 @@ const Photos = () => (
         return <Dashboard />
       case 'tasks':
         return <Tasks />
+      case 'sos':
+        return <SOS />
       case 'photos':
         return <Photos />
       case 'settings':
@@ -587,6 +727,13 @@ const Photos = () => (
                 onClick={(e) => {e.preventDefault(); navigateTo('tasks')}}
               >
                 Tasks
+              </a>
+              <a 
+                href="#" 
+                className={`nav-link ${currentPage === 'sos' ? 'active' : ''}`}
+                onClick={(e) => {e.preventDefault();navigateTo('sos');}}
+              >
+                SOS
               </a>
               <a 
                 href="#" 
