@@ -1,6 +1,7 @@
 import linesafeLogo from '../Components/Assets/linesafe-logo.png';
 import React, { useState, useEffect } from 'react'
 import './WorkerDashboard.css'
+
 function App() {
   const [currentPage, setCurrentPage] = useState('dashboard')
   const [isOnline, setIsOnline] = useState(navigator.onLine)
@@ -12,7 +13,6 @@ function App() {
     location: ''
   })
   const [tasks, setTasks] = useState([])
-
   const [photos, setPhotos] = useState([])
   const [notifications, setNotifications] = useState([])
   const [syncStatus, setSyncStatus] = useState('idle')
@@ -20,8 +20,8 @@ function App() {
   const [showInstallButton, setShowInstallButton] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [filterPriority, setFilterPriority] = useState('all')
-  const [taskStatusFilter, setTaskStatusFilter] = useState('all')
   const [sosStatus, setSosStatus] = useState('inactive')
+
   // Check online status
   useEffect(() => {
     const handleOnline = () => setIsOnline(true)
@@ -40,7 +40,7 @@ function App() {
   useEffect(() => {
     const savedTasks = JSON.parse(localStorage.getItem('LineSafeTasks') || '[]')
     setTasks(savedTasks)
-    
+
     const savedPhotos = JSON.parse(localStorage.getItem('LineSafePhotos') || '[]')
     setPhotos(savedPhotos)
   }, [])
@@ -62,7 +62,7 @@ function App() {
         console.log('Notification permission:', permission);
       });
     }
-    
+
     if ('Notification' in window && Notification.permission === 'granted') {
       new Notification('LineSafe', {
         body: 'Welcome to Field Service Management App!',
@@ -80,14 +80,13 @@ function App() {
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-    
+
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     };
   }, []);
 
   // Simulate GPS location
-  // Listen for Firebase authentication
   const getCurrentLocation = () => {
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
@@ -102,7 +101,7 @@ function App() {
             ...prev,
             location: `${locationData.latitude.toFixed(6)}, ${locationData.longitude.toFixed(6)}`
           }))
-          
+
           addNotification('Location captured successfully', 'success')
         },
         (error) => {
@@ -127,16 +126,15 @@ function App() {
   // Handle form submission
   const handleSubmit = (e) => {
     e.preventDefault()
-    
+
     const newTask = {
       id: Date.now(),
       ...formData,
       createdAt: new Date().toISOString(),
       status: 'pending',
-      progressStatus: 'assigned',
       synced: false
     }
-    
+
     setTasks(prev => [newTask, ...prev])
     setFormData({
       title: '',
@@ -144,24 +142,10 @@ function App() {
       priority: 'medium',
       location: ''
     })
-    
+
     addNotification('Task saved successfully', 'success')
     setCurrentPage('tasks')
   }
-  // Update Task Progress
-    const updateTaskProgress = (taskId, nextStatus) => {
-      setTasks(prev =>
-        prev.map(task =>
-          task.id === taskId
-            ? {
-                ...task,
-                progressStatus: nextStatus,
-                status: nextStatus === 'completed' ? 'completed' : 'pending'
-              }
-            : task
-        )
-      )
-    }
 
   // Add notification
   const addNotification = (message, type) => {
@@ -172,7 +156,7 @@ function App() {
       timestamp: new Date().toISOString()
     }
     setNotifications(prev => [newNotification, ...prev.slice(0, 4)])
-    
+
     setTimeout(() => {
       setNotifications(prev => prev.filter(n => n.id !== newNotification.id))
     }, 5000)
@@ -196,7 +180,7 @@ function App() {
       timestamp: new Date().toISOString(),
       synced: false
     }
-    
+
     setPhotos(prev => [newPhoto, ...prev])
     addNotification('Photo captured successfully', 'success')
     setCurrentPage('photos')
@@ -208,17 +192,17 @@ function App() {
       addNotification('Cannot sync while offline', 'error')
       return
     }
-    
+
     setSyncStatus('syncing')
-    
+
     setTimeout(() => {
       setTasks(prev => prev.map(task => ({ ...task, synced: true })))
       setPhotos(prev => prev.map(photo => ({ ...photo, synced: true })))
-      
+
       setSyncStatus('success')
       addNotification('Data synced successfully', 'success')
       showBrowserNotification('Sync Complete', 'All data has been synced successfully!')
-      
+
       setTimeout(() => setSyncStatus('idle'), 2000)
     }, 2000)
   }
@@ -244,17 +228,17 @@ function App() {
       photos: photos,
       exportedAt: new Date().toISOString()
     };
-    
+
     const dataStr = JSON.stringify(data, null, 2);
     const dataUri = 'data:application/json;charset=utf-8,'+ encodeURIComponent(dataStr);
-    
+
     const exportFileDefaultName = `field-sync-export-${new Date().toISOString().split('T')[0]}.json`;
-    
+
     const linkElement = document.createElement('a');
     linkElement.setAttribute('href', dataUri);
     linkElement.setAttribute('download', exportFileDefaultName);
     linkElement.click();
-    
+
     addNotification('Data exported successfully', 'success');
   }
 
@@ -281,15 +265,11 @@ function App() {
 
   // Filter tasks
   const filteredTasks = tasks.filter(task => {
-  const matchesSearch = task.title.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                       task.description.toLowerCase().includes(searchTerm.toLowerCase());
-
-  const matchesFilter = filterPriority === 'all' || task.priority === filterPriority;
-
-  const matchesStatus = taskStatusFilter === 'all' || task.status === taskStatusFilter;
-
-  return matchesSearch && matchesFilter && matchesStatus;
-});
+    const matchesSearch = task.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         task.description.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesFilter = filterPriority === 'all' || task.priority === filterPriority;
+    return matchesSearch && matchesFilter;
+  });
 
   // Dashboard Component
   const Dashboard = () => {
@@ -302,29 +282,17 @@ const totalPhotos = photos.length
     return (
       <div>
         <h2 className="section-title">Dashboard</h2>
-        
+
         <div className="stats-grid">
           <div className="stat-card">
             <h3>Total Assignments</h3>
             <p className="stat-number">{totalTasks}</p>
           </div>
-          <div className="stat-card"
-            onClick={() => {
-              setTaskStatusFilter('pending')
-              setCurrentPage('tasks')
-            }}
-            style={{ cursor: 'pointer' }}
-          >
+          <div className="stat-card">
             <h3>Pending Tasks</h3>
             <p className="stat-number">{pendingTasks}</p>
           </div>
-          <div className="stat-card"
-            onClick={() => {
-              setTaskStatusFilter('completed')
-              setCurrentPage('tasks')
-            }}
-            style={{ cursor: 'pointer' }}
-         >
+          <div className="stat-card">
             <h3>Completed Tasks</h3>
             <p className="stat-number">{completedTasks}</p>
           </div>
@@ -347,7 +315,7 @@ const totalPhotos = photos.length
               <span>Last Sync:</span>
               <span>{new Date().toLocaleTimeString()}</span>
             </div>
-            <button 
+            <button
               className={`btn btn-secondary ${syncStatus === 'syncing' ? 'disabled' : ''}`}
               onClick={syncData}
               disabled={syncStatus === 'syncing'}
@@ -394,20 +362,9 @@ const totalPhotos = photos.length
   const Tasks = () => (
     <div>
       <h2 className="section-title">My Assigned Task</h2>
-      
+
       <section className="card">
         <h3>Assignment Filters</h3>
-        <div className="form-group">
-          <select
-            value={taskStatusFilter}
-            onChange={(e) => setTaskStatusFilter(e.target.value)}
-            className="form-control"
-          >
-            <option value="all">All Tasks</option>
-            <option value="pending">Pending Tasks</option>
-            <option value="completed">Completed Tasks</option>
-          </select>
-        </div>
         <div className="form-group">
           <input
             type="text"
@@ -442,28 +399,13 @@ const totalPhotos = photos.length
                 <div className="task-header">
                   <h4>{task.title}</h4>
                   <span className={`badge ${
-                    task.priority === 'high' ? 'badge-danger' : 
+                    task.priority === 'high' ? 'badge-danger' :
                     task.priority === 'medium' ? 'badge-warning' : 'badge-success'
                   }`}>
                     {task.priority}
                   </span>
                 </div>
                 <p>{task.description}</p>
-                <div className="task-progress">
-                  <h4>Task Progress</h4>
-
-                  <select
-                    value={task.progressStatus || 'assigned'}
-                    onChange={(e) => updateTaskProgress(task.id, e.target.value)}
-                    className="form-control"
-                    disabled={task.status === 'completed'}
-                  >
-                    <option value="assigned">Assigned</option>
-                    <option value="reached">Reached Location</option>
-                    <option value="in-progress">Work in Progress</option>
-                    <option value="completed">Completed</option>
-                  </select>
-                </div>
                 <div className="task-meta">
                   <span>{formatDate(task.createdAt)}</span>
                   {task.synced ? (
@@ -503,10 +445,10 @@ const Photos = () => (
         </p>
       </div>
     </div>
-      
+
       <section className="card">
         <h3>Capture New Photo</h3>
-        <button 
+        <button
           className="btn btn-secondary btn-block"
           onClick={capturePhoto}
         >
@@ -538,179 +480,29 @@ const Photos = () => (
       </section>
     </div>
   )
-// SOS Emergency Component
-const SOS = () => (
-  <div className="sos-emergency">
-    <h2 className="section-title">Emergency SOS</h2>
 
-    <div className="card">
-      <h3>SOS Status</h3>
-
-      <p className="stat-number">
-        {sosStatus === 'active' ? 'Active' : 'Inactive'}
-      </p>
-
-      <p>
-        {sosStatus === 'active'
-          ? 'Emergency mode is currently active.'
-          : 'You are currently safe. No emergency reported.'}
-      </p>
-
-      <button
-        className="btn btn-danger"
-        onClick={() => setSosStatus('active')}
-      >
-        🚨 Send SOS Alert
-      </button>
-
-      {sosStatus === 'active' && (
-        <button
-          className="btn btn-secondary"
-          onClick={() => setSosStatus('inactive')}
-        >
-                    Deactivate SOS
-        </button>
-      )}
-       </div>
-       <div className="card">
-    <h3>📍 Worker Location</h3>
-    <button
-  className="btn btn-primary"
-  onClick={() => {
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setLocation({
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude
-        })
-      },
-      () => {
-        alert('Unable to access location. Please allow location permission.')
-      }
-    )
-  }}
->
-  Get Current Location
-</button>
-
-    {location ? (
-    <div>
-      <p><strong>Status:</strong> Location Available</p>
-      <p>
-        <strong>Latitude:</strong> {location.latitude.toFixed(4)}
-      </p>
-      <p>
-        <strong>Longitude:</strong> {location.longitude.toFixed(4)}
-      </p>
-      </div>
-     ) : (
-    <p>Location not available. Please enable location access.</p>
-    )}
-    </div>
-    <div className="card">
-      <h3>Emergency Help</h3>
-      <p>If you face an emergency while working, contact your supervisor.</p>
-
-      <div className="settings-info">
-        <p><strong>Supervisor:</strong> Site Supervisor</p>
-        <p><strong>Emergency Service:</strong> 112</p>
-      </div>
-    </div>
-  </div>
-)
   // Settings Component
- 
-const Settings = () => {
-  const [notifications, setNotifications] = React.useState({
-    assignments: true,
-    safety: true,
-    updates: true,
-    taskStatus: true
-  });
-
-  const toggleNotification = (key) => {
-    setNotifications(prev => ({
-      ...prev,
-      [key]: !prev[key]
-    }));
-  };
-
-  return (
+  const Settings = () => (
     <div>
       <h2 className="section-title">Settings</h2>
 
       <div className="card">
-        <h3>👤 Worker Profile</h3>
-      <div className="settings-info">
-  <p><strong>Name:</strong> Worker Name</p>
-  <p><strong>Worker ID:</strong> Not assigned</p>
-  <p><strong>Email:</strong> Not available</p>
-</div>
-        <button className="btn btn-primary"
-          onClick={() => alert("Profile editing will be available soon.")}>
-          Edit Profile
-        </button>
-        <button className="btn btn-secondary"
-          onClick={() => alert("Password change will be connected to Firebase.")}>
-          Change Password
-        </button>
-      </div>
-
-      <div className="card">
-        <h3>🔔 Notification Settings</h3>
-        {[
-          ["assignments", "New assignment added"],
-          ["safety", "Important safety alerts"],
-          ["updates", "Work updates"],
-          ["taskStatus", "Task status notifications"]
-        ].map(([key, label]) => (
-          <div className="status-item" key={key}>
-            <span>{label}</span>
-            <button
-              className={`btn ${notifications[key] ? "btn-success" : "btn-secondary"}`}
-              onClick={() => toggleNotification(key)}
-            >
-              {notifications[key] ? "ON" : "OFF"}
-            </button>
-          </div>
-        ))}
-      </div>
-
-      <div className="card">
-        <h3>📍 Location Settings</h3>
-        <p>Manage location sharing for worker monitoring.</p>
-        <button className="btn btn-primary"
-          onClick={() => alert("Location permission can be managed through your browser settings.")}>
-          Manage Location
-        </button>
-      </div>
-
-      <div className="card">
-        <h3>🛡️ Safety Settings</h3>
-        <div className="settings-actions">
-          <button className="btn btn-secondary" onClick={() => alert("Emergency contact details")}>Emergency Contact</button>
-          <button className="btn btn-secondary" onClick={() => alert("SOS assistance information")}>SOS Assistance</button>
-          <button className="btn btn-secondary" onClick={() => alert("Safety guidelines")}>Safety Guidelines</button>
-          <button className="btn btn-secondary" onClick={() => alert("Emergency reporting history")}>Emergency History</button>
-        </div>
-      </div>
-
-      <div className="card">
-        <h3>⚙️ General Settings</h3>
-        <div className="settings-actions">
-          <button className="btn btn-secondary" onClick={() => alert("Language settings")}>Language</button>
-          <button className="btn btn-secondary" onClick={() => alert("Theme settings")}>Theme</button>
-          <button className="btn btn-secondary" onClick={() => alert("Help and support")}>Help & Support</button>
-          <button className="btn btn-secondary" onClick={() => alert("Privacy policy")}>Privacy Policy</button>
-          <button className="btn btn-secondary" onClick={() => alert("Terms and conditions")}>Terms & Conditions</button>
+        <h3>App Information</h3>
+        <div className="settings-info">
+          <p><strong>App Name:</strong> LineSafe</p>
+          <p><strong>Version:</strong> 1.0.0</p>
+          <p><strong>Status:</strong> {isOnline ? 'Online' : 'Offline'}</p>
         </div>
       </div>
 
       {showInstallButton && (
         <div className="card">
           <h3>Install App</h3>
-          <p>Install LineSafe on your device for quick access.</p>
-          <button className="btn btn-primary" onClick={showInstallPrompt}>
+          <p>Install LineSafe on your device for quick access</p>
+          <button
+            className="btn btn-primary"
+            onClick={showInstallPrompt}
+          >
             📲 Install App
           </button>
         </div>
@@ -719,36 +511,43 @@ const Settings = () => {
       <div className="card">
         <h3>Data Management</h3>
         <div className="settings-actions">
-          <button className="btn btn-primary" onClick={syncData}>🔁 Sync Data Now</button>
-          <button className="btn btn-secondary"
-            onClick={() => showBrowserNotification("Test Notification", "This is a test push notification!")}>
+          <button
+            className="btn btn-primary"
+            onClick={syncData}
+          >
+            🔁 Sync Data Now
+          </button>
+          <button
+            className="btn btn-secondary"
+            onClick={() => showBrowserNotification('Test Notification', 'This is a test push notification!')}
+          >
             📢 Test Notification
           </button>
-          <button className="btn btn-secondary" onClick={exportData}>📤 Export Data</button>
-          <button className="btn btn-danger" onClick={clearAllData}>🗑️ Clear All Data</button>
+          <button
+            className="btn btn-secondary"
+            onClick={exportData}
+          >
+            📤 Export Data
+          </button>
+          <button
+            className="btn btn-danger"
+            onClick={clearAllData}
+          >
+            🗑️ Clear All Data
+          </button>
         </div>
       </div>
 
       <div className="card">
-  <h3>About LineSafe</h3>
-  <p>
-    LineSafe is a Progressive Web App designed for field service workers.
-    It works offline and syncs data when online.
-  </p>
-</div>
-
-<div className="card">
-  <h3>🚪 Logout</h3>
-  <button
-    className="btn btn-danger"
-    onClick={() => alert("Logout feature is not connected yet.")}
-  >
-    Logout
-  </button>
-</div>
+        <h3>About LineSafe</h3>
+        <p>
+          LineSafe is a Progressive Web App designed for field service workers.
+          It works offline and syncs data when online.
+        </p>
+      </div>
     </div>
-  );
-};
+  )
+
   // Render current page
   const renderPage = () => {
     switch(currentPage) {
@@ -756,8 +555,6 @@ const Settings = () => {
         return <Dashboard />
       case 'tasks':
         return <Tasks />
-      case 'sos':
-        return <SOS />
       case 'photos':
         return <Photos />
       case 'settings':
@@ -777,36 +574,29 @@ const Settings = () => {
               <span>LineSafe</span>
             </a>
             <div className="navbar-menu">
-              <a 
-                href="#" 
+              <a
+                href="#"
                 className={`nav-link ${currentPage === 'dashboard' ? 'active' : ''}`}
                 onClick={(e) => {e.preventDefault(); navigateTo('dashboard')}}
               >
                 Dashboard
               </a>
-              <a 
-                href="#" 
+              <a
+                href="#"
                 className={`nav-link ${currentPage === 'tasks' ? 'active' : ''}`}
                 onClick={(e) => {e.preventDefault(); navigateTo('tasks')}}
               >
                 Tasks
               </a>
-              <a 
-                href="#" 
-                className={`nav-link ${currentPage === 'sos' ? 'active' : ''}`}
-                onClick={(e) => {e.preventDefault();navigateTo('sos');}}
-              >
-                SOS
-              </a>
-              <a 
-                href="#" 
+              <a
+                href="#"
                 className={`nav-link ${currentPage === 'photos' ? 'active' : ''}`}
                 onClick={(e) => {e.preventDefault(); navigateTo('photos')}}
               >
                 Photos
               </a>
-              <a 
-                href="#" 
+              <a
+                href="#"
                 className={`nav-link ${currentPage === 'settings' ? 'active' : ''}`}
                 onClick={(e) => {e.preventDefault(); navigateTo('settings')}}
               >
@@ -836,8 +626,8 @@ const Settings = () => {
           {notifications.length > 0 && (
             <div className="notifications">
               {notifications.map(notification => (
-                <div 
-                  key={notification.id} 
+                <div
+                  key={notification.id}
                   className={`notification ${notification.type}`}
                 >
                   {notification.type === 'success' ? '✓' : '⚠️'}
