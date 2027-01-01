@@ -1,8 +1,20 @@
 import React, { useState, useEffect } from 'react'
 import './App.css'
-
+import { auth } from './firebase.js'
+import {
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signOut
+} from 'https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js'
 function App() {
   const [currentPage, setCurrentPage] = useState('dashboard')
+  const [user, setUser] = useState(null)
+const [authLoading, setAuthLoading] = useState(true)
+const [authMode, setAuthMode] = useState('login')
+const [email, setEmail] = useState('')
+const [password, setPassword] = useState('')
+const [authError, setAuthError] = useState('')
   const [isOnline, setIsOnline] = useState(navigator.onLine)
   const [location, setLocation] = useState(null)
   const [formData, setFormData] = useState({
@@ -20,6 +32,15 @@ function App() {
   const [searchTerm, setSearchTerm] = useState('')
   const [filterPriority, setFilterPriority] = useState('all')
   const [sosStatus, setSosStatus] = useState('inactive')
+  // Listen for Firebase authentication changes
+useEffect(() => {
+  const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+    setUser(currentUser)
+    setAuthLoading(false)
+  })
+
+  return unsubscribe
+}, [])
 
   // Check online status
   useEffect(() => {
@@ -546,6 +567,33 @@ const Photos = () => (
       </div>
     </div>
   )
+  // Firebase login and signup
+const handleAuthSubmit = async (e) => {
+  e.preventDefault()
+  setAuthError('')
+
+  try {
+    if (authMode === 'login') {
+      await signInWithEmailAndPassword(auth, email, password)
+    } else {
+      await createUserWithEmailAndPassword(auth, email, password)
+    }
+
+    setEmail('')
+    setPassword('')
+  } catch (error) {
+    setAuthError(error.message)
+  }
+}
+
+// Firebase logout
+const handleLogout = async () => {
+  try {
+    await signOut(auth)
+  } catch (error) {
+    setAuthError(error.message)
+  }
+}
 
   // Render current page
   const renderPage = () => {
@@ -562,6 +610,76 @@ const Photos = () => (
         return <Dashboard />
     }
   }
+  if (authLoading) {
+  return <div className="app">Loading LineSafe...</div>
+}
+
+if (!user) {
+  return (
+    <div className="app">
+      <main className="main-content">
+        <div className="container">
+          <section className="card">
+            <h2>
+              {authMode === 'login'
+                ? 'LineSafe Login'
+                : 'Create LineSafe Account'}
+            </h2>
+
+            <form onSubmit={handleAuthSubmit}>
+              <div className="form-group">
+                <label htmlFor="email">Email</label>
+                <input
+                  id="email"
+                  className="form-control"
+                  type="email"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="password">Password</label>
+                <input
+                  id="password"
+                  className="form-control"
+                  type="password"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  required
+                  minLength={6}
+                />
+              </div>
+
+              {authError && <p role="alert">{authError}</p>}
+
+              <button className="btn btn-primary" type="submit">
+                {authMode === 'login' ? 'Sign In' : 'Create Account'}
+              </button>
+            </form>
+
+            <p>
+              {authMode === 'login'
+                ? 'New to LineSafe?'
+                : 'Already have an account?'}
+              <button
+                className="btn btn-secondary"
+                type="button"
+                onClick={() => {
+                  setAuthMode(authMode === 'login' ? 'signup' : 'login')
+                  setAuthError('')
+                }}
+              >
+                {authMode === 'login' ? 'Create account' : 'Sign in'}
+              </button>
+            </p>
+          </section>
+        </div>
+      </main>
+    </div>
+  )
+}
 
   return (
     <div className="app">
@@ -600,6 +718,9 @@ const Photos = () => (
               >
                 Settings
               </a>
+              <button className="nav-link" onClick={handleLogout}>
+  Sign Out
+</button>
             </div>
           </nav>
         </div>

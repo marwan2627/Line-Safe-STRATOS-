@@ -529,6 +529,7 @@ body {
   height: 45px;
   object-fit: contain;
   display: block;
+
 }
 /* SOS Emergency Page */
 .sos-emergency {
@@ -557,7 +558,6 @@ body {
 }
 
 /* ===== LineSafe Sidebar Layout ===== */
-
 .app-layout {
   display: flex;
   min-height: 100vh;
@@ -705,6 +705,7 @@ body {
     padding: 15px;
   }
 }
+
 /* Empty Tasks State */
 .empty-tasks {
   text-align: center;
@@ -735,6 +736,7 @@ body {
   color: #64748b;
   font-size: 14px;
 }
+
 /* Assignment Filters Layout */
 .assignment-filters {
   display: grid;
@@ -757,6 +759,7 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
 /* Assigned Task Cards */
 .task-list {
   display: grid;
@@ -818,6 +821,7 @@ body {
   color: #475569;
   font-size: 14px;
 }
+
 /* Team Details inside Task Card */
 .task-team-details {
   margin-top: 18px;
@@ -846,6 +850,7 @@ body {
   margin-bottom: 5px;
   color: #475569;
 }
+
 /* Overall Team Progress */
 .team-progress {
   margin-top: 18px;
@@ -880,6 +885,7 @@ body {
   font-size: 13px;
   font-weight: 600;
 }
+
 /* Interactive Task Overview */
 .task-overview-grid {
   display: grid;
