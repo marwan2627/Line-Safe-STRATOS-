@@ -117,3 +117,38 @@
     text-align: center;
     margin-bottom: 15px;
 }
+/* Fix login header being affected by dashboard CSS */
+.login-container .header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    margin: 10px 0 0;
+    border: none;
+    background: transparent;
+    position: static;
+    z-index: auto;
+}
+
+.login-container .linesafe-logo {
+    width: 90px;
+    height: 90px;
+    object-fit: contain;
+    display: block;
+    margin: 0 auto 5px;
+}
+
+.login-container .text {
+    color: #2563eb;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.login-container .inputs {
+    margin-top: 30px;
+}

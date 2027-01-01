@@ -1,647 +1,928 @@
+import { jsPDF } from "jspdf";
+import React, { useEffect, useRef, useState } from 'react';
 import linesafeLogo from '../Components/Assets/linesafe-logo.png';
-import React, { useState, useEffect } from 'react'
-import './WorkerDashboard.css'
+import './WorkerDashboard.css';
+import {
+  updateProfile,
+  updateEmail,
+  updatePassword,
+  signOut
+} from 'firebase/auth';
+import { doc, updateDoc } from 'firebase/firestore';
+import { auth, db } from '../firebase';
 
-function App() {
-  const [currentPage, setCurrentPage] = useState('dashboard')
-  const [isOnline, setIsOnline] = useState(navigator.onLine)
-  const [location, setLocation] = useState(null)
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    priority: 'medium',
-    location: ''
-  })
-  const [tasks, setTasks] = useState([])
-  const [photos, setPhotos] = useState([])
-  const [notifications, setNotifications] = useState([])
-  const [syncStatus, setSyncStatus] = useState('idle')
-  const [deferredPrompt, setDeferredPrompt] = useState(null)
-  const [showInstallButton, setShowInstallButton] = useState(false)
-  const [searchTerm, setSearchTerm] = useState('')
-  const [filterPriority, setFilterPriority] = useState('all')
-  const [sosStatus, setSosStatus] = useState('inactive')
+function WorkerDashboard() {
+  const [currentPage, setCurrentPage] = useState('dashboard');
+  const [tasks, setTasks] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('LineSafeTasks') || '[]'); }
+    catch { return []; }
+  });
+  const [photos, setPhotos] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('LineSafePhotos') || '[]'); }
+    catch { return []; }
+  });
+  const [activities, setActivities] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('LineSafeActivities') || '[]'); }
+    catch { return []; }
+  });
+  const [isOnline, setIsOnline] = useState(navigator.onLine);
+  const [cameraOpen, setCameraOpen] = useState(false);
+const [cameraError, setCameraError] = useState('');
 
-  // Check online status
+const videoRef = useRef(null);
+const canvasRef = useRef(null);
+const cameraStreamRef = useRef(null);
+  const [taskSearch, setTaskSearch] = useState('');
+const [priorityFilter, setPriorityFilter] = useState('All');
+
+  // Worker profile state — declared once and used by the top-right menu.
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileView, setProfileView] = useState('menu');
+  const [profileName, setProfileName] = useState(
+    () => auth.currentUser?.displayName || localStorage.getItem('LineSafeWorkerName') || 'Worker'
+  );
+  const [editedName, setEditedName] = useState(
+    () => auth.currentUser?.displayName || localStorage.getItem('LineSafeWorkerName') || 'Worker'
+  );
+  const [editedEmail, setEditedEmail] = useState(() => auth.currentUser?.email || '');
+  const [newPassword, setNewPassword] = useState('');
+  const [profileMessage, setProfileMessage] = useState('');
+  const [profileError, setProfileError] = useState('');
+
   useEffect(() => {
-    const handleOnline = () => setIsOnline(true)
-    const handleOffline = () => setIsOnline(false)
-
-    window.addEventListener('online', handleOnline)
-    window.addEventListener('offline', handleOffline)
-
+    const online = () => setIsOnline(true);
+    const offline = () => setIsOnline(false);
+    window.addEventListener('online', online);
+    window.addEventListener('offline', offline);
     return () => {
-      window.removeEventListener('online', handleOnline)
-      window.removeEventListener('offline', handleOffline)
-    }
-  }, [])
-
-  // Load tasks from localStorage
-  useEffect(() => {
-    const savedTasks = JSON.parse(localStorage.getItem('LineSafeTasks') || '[]')
-    setTasks(savedTasks)
-
-    const savedPhotos = JSON.parse(localStorage.getItem('LineSafePhotos') || '[]')
-    setPhotos(savedPhotos)
-  }, [])
-
-  // View Assignments to localStorage
-  useEffect(() => {
-    localStorage.setItem('LineSafeTasks', JSON.stringify(tasks))
-  }, [tasks])
-
-  // Save photos to localStorage
-  useEffect(() => {
-    localStorage.setItem('LineSafePhotos', JSON.stringify(photos))
-  }, [photos])
-
-  // Request notification permission and show welcome notification
-  useEffect(() => {
-    if ('Notification' in window && Notification.permission === 'default') {
-      Notification.requestPermission().then(permission => {
-        console.log('Notification permission:', permission);
-      });
-    }
-
-    if ('Notification' in window && Notification.permission === 'granted') {
-      new Notification('LineSafe', {
-        body: 'Welcome to Field Service Management App!',
-        icon: '/icon-192.png'
-      });
-    }
-  }, []);
-
-  // Listen for install prompt
-  useEffect(() => {
-    const handleBeforeInstallPrompt = (e) => {
-      e.preventDefault();
-      setDeferredPrompt(e);
-      setShowInstallButton(true);
-    };
-
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-
-    return () => {
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('online', online);
+      window.removeEventListener('offline', offline);
     };
   }, []);
 
-  // Simulate GPS location
-  const getCurrentLocation = () => {
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          const locationData = {
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-            timestamp: new Date().toISOString()
-          }
-          setLocation(locationData)
-          setFormData(prev => ({
-            ...prev,
-            location: `${locationData.latitude.toFixed(6)}, ${locationData.longitude.toFixed(6)}`
-          }))
+  useEffect(() => { localStorage.setItem('LineSafeTasks', JSON.stringify(tasks)); }, [tasks]);
+  useEffect(() => { localStorage.setItem('LineSafePhotos', JSON.stringify(photos)); }, [photos]);
+  useEffect(() => { localStorage.setItem('LineSafeActivities', JSON.stringify(activities)); }, [activities]);
 
-          addNotification('Location captured successfully', 'success')
-        },
-        (error) => {
-          console.error('Error getting location:', error)
-          addNotification('Failed to get location', 'error')
-        }
-      )
-    } else {
-      addNotification('Geolocation is not supported by this browser', 'error')
+  const addActivity = (type, description) => {
+    const activity = { id: Date.now() + Math.random(), type, description, createdAt: new Date().toLocaleString() };
+    setActivities(prev => [activity, ...prev].slice(0, 30));
+  };
+
+  const navigateTo = page => setCurrentPage(page);
+  const completed = tasks.filter(task => task.status === 'Completed').length;
+  const inProgress = tasks.filter(task => task.status === 'In Progress').length;
+  const pending = tasks.length - completed - inProgress;
+  const total = tasks.length;
+
+  const navItems = [
+    { id: 'dashboard', label: 'Dashboard', icon: '▦' },
+    { id: 'tasks', label: 'Tasks', icon: '✓' },
+    { id: 'photos', label: 'Photos', icon: '▧' },
+    { id: 'settings', label: 'Settings', icon: '⚙' }
+  ];
+
+  
+
+  const updateTask = (id, status) => {
+    const selectedTask = tasks.find(task => task.id === id);
+    if (!selectedTask) return;
+    setTasks(prev => prev.map(task => task.id === id ? { ...task, status } : task));
+    if (status === 'Completed' && selectedTask.status !== 'Completed') {
+      addActivity('Task Completed', `Completed task: ${selectedTask.title}`);
     }
+  };
+
+  const startCamera = async () => {
+  setCameraError('');
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    setCameraError('Camera access is not supported by this browser.');
+    return;
   }
 
-  // Handle form input changes
-  const handleInputChange = (e) => {
-    const { name, value } = e.target
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }))
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' } },
+      audio: false
+    });
+
+    cameraStreamRef.current = stream;
+    setCameraOpen(true);
+  } catch (error) {
+    console.error('Camera error:', error);
+    setCameraError(
+      error.name === 'NotAllowedError'
+        ? 'Camera permission was denied. Please allow camera access in your browser.'
+        : 'Unable to open the camera. Please check that a camera is available.'
+    );
+  }
+};
+
+const stopCamera = () => {
+  if (cameraStreamRef.current) {
+    cameraStreamRef.current.getTracks().forEach(track => track.stop());
+    cameraStreamRef.current = null;
   }
 
-  // Handle form submission
-  const handleSubmit = (e) => {
-    e.preventDefault()
+  setCameraOpen(false);
+};
 
-    const newTask = {
-      id: Date.now(),
-      ...formData,
-      createdAt: new Date().toISOString(),
-      status: 'pending',
-      synced: false
+useEffect(() => {
+  if (cameraOpen && videoRef.current && cameraStreamRef.current) {
+    videoRef.current.srcObject = cameraStreamRef.current;
+    videoRef.current.play().catch(error => {
+      console.error('Camera preview error:', error);
+    });
+  }
+}, [cameraOpen]);
+
+useEffect(() => {
+  return () => {
+    if (cameraStreamRef.current) {
+      cameraStreamRef.current.getTracks().forEach(track => track.stop());
     }
+  };
+}, []);
 
-    setTasks(prev => [newTask, ...prev])
-    setFormData({
-      title: '',
-      description: '',
-      priority: 'medium',
-      location: ''
-    })
+const capturePhoto = () => {
+  const video = videoRef.current;
+  const canvas = canvasRef.current;
 
-    addNotification('Task saved successfully', 'success')
-    setCurrentPage('tasks')
+  if (!video || !canvas || !video.videoWidth) {
+    setCameraError('Camera is not ready. Please try again.');
+    return;
   }
 
-  // Add notification
-  const addNotification = (message, type) => {
-    const newNotification = {
-      id: Date.now(),
-      message,
-      type,
-      timestamp: new Date().toISOString()
+  const maxWidth = 1280;
+  const scale = Math.min(1, maxWidth / video.videoWidth);
+
+  canvas.width = Math.round(video.videoWidth * scale);
+  canvas.height = Math.round(video.videoHeight * scale);
+
+  const context = canvas.getContext('2d');
+  context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+  const photoData = canvas.toDataURL('image/jpeg', 0.75);
+
+  const newPhoto = {
+    id: Date.now(),
+    image: photoData,
+    createdAt: new Date().toLocaleString()
+  };
+
+  setPhotos(prev => [newPhoto, ...prev]);
+  addActivity('Photo Captured', 'A new site inspection photo was captured.');
+
+  stopCamera();
+};;
+
+  const saveProfileName = async event => {
+    event.preventDefault();
+    const cleanName = editedName.trim();
+    if (!cleanName || !auth.currentUser) return;
+    try {
+      await updateProfile(auth.currentUser, { displayName: cleanName });
+      await updateDoc(doc(db, 'workers', auth.currentUser.uid), { name: cleanName });
+      setProfileName(cleanName);
+      localStorage.setItem('LineSafeWorkerName', cleanName);
+      setProfileMessage('Name updated successfully.');
+      setProfileError('');
+      setProfileView('details');
+    } catch (error) {
+      console.error(error);
+      setProfileError('Unable to update your name. Please try again.');
     }
-    setNotifications(prev => [newNotification, ...prev.slice(0, 4)])
+  };
 
-    setTimeout(() => {
-      setNotifications(prev => prev.filter(n => n.id !== newNotification.id))
-    }, 5000)
-  }
-
-  // Show browser notification
-  const showBrowserNotification = (title, body) => {
-    if ('Notification' in window && Notification.permission === 'granted') {
-      new Notification(title, {
-        body: body,
-        icon: '/icon-192.png'
-      });
+  const saveWorkerEmail = async event => {
+    event.preventDefault();
+    const cleanEmail = editedEmail.trim();
+    if (!cleanEmail || !auth.currentUser) return;
+    try {
+      await updateEmail(auth.currentUser, cleanEmail);
+      await updateDoc(doc(db, 'workers', auth.currentUser.uid), { email: cleanEmail });
+      setProfileMessage('Email updated successfully.');
+      setProfileError('');
+      setProfileView('details');
+    } catch (error) {
+      console.error(error);
+      setProfileError(error.code === 'auth/requires-recent-login'
+        ? 'Please log out and log in again before changing your email.'
+        : 'Unable to update email. Please try again.');
     }
-  }
+  };
 
-  // Simulate photo capture
-  const capturePhoto = () => {
-    const newPhoto = {
-      id: Date.now(),
-      url: `https://placehold.co/600x400?text=Photo+${photos.length + 1}`,
-      timestamp: new Date().toISOString(),
-      synced: false
+  const saveWorkerPassword = async event => {
+    event.preventDefault();
+    if (!auth.currentUser || newPassword.length < 8) {
+      setProfileError('Your new password must contain at least 8 characters.');
+      return;
     }
-
-    setPhotos(prev => [newPhoto, ...prev])
-    addNotification('Photo captured successfully', 'success')
-    setCurrentPage('photos')
-  }
-
-  // Simulate data sync
-  const syncData = () => {
-    if (!isOnline) {
-      addNotification('Cannot sync while offline', 'error')
-      return
+    try {
+      await updatePassword(auth.currentUser, newPassword);
+      setNewPassword('');
+      setProfileMessage('Password updated successfully.');
+      setProfileError('');
+      setProfileView('details');
+    } catch (error) {
+      console.error(error);
+      setProfileError(error.code === 'auth/requires-recent-login'
+        ? 'Please log out and log in again before changing your password.'
+        : 'Unable to update your password. Please try again.');
     }
+  };
 
-    setSyncStatus('syncing')
-
-    setTimeout(() => {
-      setTasks(prev => prev.map(task => ({ ...task, synced: true })))
-      setPhotos(prev => prev.map(photo => ({ ...photo, synced: true })))
-
-      setSyncStatus('success')
-      addNotification('Data synced successfully', 'success')
-      showBrowserNotification('Sync Complete', 'All data has been synced successfully!')
-
-      setTimeout(() => setSyncStatus('idle'), 2000)
-    }, 2000)
-  }
-
-  // Show install prompt
-  const showInstallPrompt = () => {
-    if (deferredPrompt) {
-      deferredPrompt.prompt();
-      deferredPrompt.userChoice.then((choiceResult) => {
-        if (choiceResult.outcome === 'accepted') {
-          console.log('User accepted the install prompt');
-        }
-        setDeferredPrompt(null);
-        setShowInstallButton(false);
-      });
+  const logoutWorker = async () => {
+    try { await signOut(auth); }
+    catch (error) {
+      console.error('Logout error:', error);
+      setProfileError('Unable to log out. Please try again.');
     }
-  }
+  };
 
-  // Export data
-  const exportData = () => {
-    const data = {
-      tasks: tasks,
-      photos: photos,
-      exportedAt: new Date().toISOString()
-    };
+  const Dashboard = () => (
+    <>
+      <div className="page-heading">
+        <div><h1>Dashboard</h1><p>Welcome back! Here's your work overview.</p></div>
+        <span className="date-label">{new Date().toLocaleDateString()}</span>
+      </div>
+      <section className="stats-grid">
+        <article className="stat-card"><div className="stat-icon blue">▤</div><div><p>Total Tasks</p><strong>{total}</strong></div></article>
+        <article className="stat-card"><div className="stat-icon purple">▧</div><div><p>Total Photos</p><strong>{photos.length}</strong></div></article>
+        <article className="stat-card"><div className="stat-icon orange">◷</div><div><p>Pending Tasks</p><strong>{pending}</strong></div></article>
+        <article className="stat-card"><div className="stat-icon green">✓</div><div><p>Completed Tasks</p><strong>{completed}</strong></div></article>
+      </section>
+      <section className="dashboard-panels">
+        <article className="panel overview-panel">
+          <div className="panel-heading"><h2>Task Overview</h2><span>Current progress</span></div>
+          <div className="overview-content">
+            <div className="donut-chart" style={{ background: `conic-gradient(#3978e7 0 ${total ? pending / total * 100 : 100}%, #f2a43a ${total ? pending / total * 100 : 100}% ${total ? (pending + inProgress) / total * 100 : 100}%, #31ad79 ${total ? (pending + inProgress) / total * 100 : 100}% 100%)` }}>
+              <div className="donut-hole"><strong>{total}</strong><span>Total Tasks</span></div>
+            </div>
+            <div className="chart-legend">
+              <p><i className="legend-dot pending-dot"></i>Pending <b>{pending}</b></p>
+              <p><i className="legend-dot progress-dot"></i>In Progress <b>{inProgress}</b></p>
+              <p><i className="legend-dot complete-dot"></i>Completed <b>{completed}</b></p>
+            </div>
+          </div>
+        </article>
+        <article className="panel activity-panel">
+          <div className="panel-heading"><h2>Recent Activity</h2><button onClick={() => navigateTo('tasks')}>View all</button></div>
+          {activities.length ? activities.slice(0, 6).map(activity => (
+            <div className="activity-row" key={activity.id}>
+              <span className="activity-bullet">{activity.type === 'Photo Captured' ? '📷' : activity.type === 'Task Assigned' ? '📋' : '✓'}</span>
+              <div><strong>{activity.type}</strong><small>{activity.description}</small><small>{activity.createdAt}</small></div>
+            </div>
+          )) : <p className="empty-state">No recent activity yet. Your photo captures and task updates will appear here.</p>}
+        </article>
+      </section>
+      <section className="safety-banner"><div><span className="banner-shield">✓</span><h2>Safe Work, Better Tomorrow</h2><p>Thank you for keeping our power lines safe!</p></div><div className="banner-tower" aria-hidden="true">⚡</div></section>
+    </>
+  );
 
-    const dataStr = JSON.stringify(data, null, 2);
-    const dataUri = 'data:application/json;charset=utf-8,'+ encodeURIComponent(dataStr);
-
-    const exportFileDefaultName = `field-sync-export-${new Date().toISOString().split('T')[0]}.json`;
-
-    const linkElement = document.createElement('a');
-    linkElement.setAttribute('href', dataUri);
-    linkElement.setAttribute('download', exportFileDefaultName);
-    linkElement.click();
-
-    addNotification('Data exported successfully', 'success');
-  }
-
-  // Clear all data
-  const clearAllData = () => {
-    if (window.confirm('Are you sure you want to clear all data?')) {
-      setTasks([])
-      setPhotos([])
-      localStorage.removeItem('LineSafeTasks')
-      localStorage.removeItem('LineSafePhotos')
-      addNotification('All data cleared', 'success')
-    }
-  }
-
-  // Format date
-  const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleString()
-  }
-
-  // Navigation handler
-  const navigateTo = (page) => {
-    setCurrentPage(page)
-  }
-
-  // Filter tasks
+ 
+const Tasks = () => {
   const filteredTasks = tasks.filter(task => {
-    const matchesSearch = task.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         task.description.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesFilter = filterPriority === 'all' || task.priority === filterPriority;
-    return matchesSearch && matchesFilter;
+    const matchesSearch =
+      task.title.toLowerCase().includes(taskSearch.toLowerCase());
+
+    const priority = task.priority || 'Medium';
+
+    const matchesPriority =
+      priorityFilter === 'All' || priority === priorityFilter;
+
+    return matchesSearch && matchesPriority;
   });
 
-  // Dashboard Component
-  const Dashboard = () => {
-    const totalTasks = tasks.length
-const pendingTasks = tasks.filter(task => task.status !== 'completed').length
-const completedTasks = tasks.filter(task => task.status === 'completed').length
-const pendingPhotos = photos.filter(photo => !photo.synced).length
-const totalPhotos = photos.length
+  return (
+    <div className="tasks-page-content">
 
-    return (
-      <div>
-        <h2 className="section-title">Dashboard</h2>
-
-        <div className="stats-grid">
-          <div className="stat-card">
-            <h3>Total Assignments</h3>
-            <p className="stat-number">{totalTasks}</p>
-          </div>
-          <div className="stat-card">
-            <h3>Pending Tasks</h3>
-            <p className="stat-number">{pendingTasks}</p>
-          </div>
-          <div className="stat-card">
-            <h3>Completed Tasks</h3>
-            <p className="stat-number">{completedTasks}</p>
-          </div>
-          <div className="stat-card">
-            <h3>SOS Status</h3>
-            <p className="stat-number">{sosStatus === 'active' ? 'Active' : 'Inactive'}</p>
-          </div>
-        </div>
-
-        <div className="card">
-          <h3>Sync Status</h3>
-          <div className="sync-status">
-            <div className="status-item">
-              <span>Network:</span>
-              <span className={isOnline ? 'status-online' : 'status-offline'}>
-                {isOnline ? '🟢 Online' : '🔴 Offline'}
-              </span>
-            </div>
-            <div className="status-item">
-              <span>Last Sync:</span>
-              <span>{new Date().toLocaleTimeString()}</span>
-            </div>
-            <button
-              className={`btn btn-secondary ${syncStatus === 'syncing' ? 'disabled' : ''}`}
-              onClick={syncData}
-              disabled={syncStatus === 'syncing'}
-            >
-              {syncStatus === 'syncing' ? '🔄 Syncing...' : '⇅ Sync Now'}
-            </button>
-          </div>
-        </div>
-
-        <div className="card">
-          <h3>Recent Activity</h3>
-          <div className="activity-list">
-            {tasks.slice(0, 3).map(task => (
-              <div key={task.id} className="activity-item">
-                <div className="activity-icon">📋</div>
-                <div className="activity-content">
-                  <div className="activity-title">{task.title}</div>
-                  <div className="activity-time">{formatDate(task.createdAt)}</div>
-                </div>
-                <div className={`activity-status ${task.synced ? 'synced' : 'pending'}`}>
-                  {task.synced ? 'Synced' : 'Pending'}
-                </div>
-              </div>
-            ))}
-            {photos.slice(0, 2).map(photo => (
-              <div key={photo.id} className="activity-item">
-                <div className="activity-icon">📸</div>
-                <div className="activity-content">
-                  <div className="activity-title">Photo captured</div>
-                  <div className="activity-time">{formatDate(photo.timestamp)}</div>
-                </div>
-                <div className={`activity-status ${photo.synced ? 'synced' : 'pending'}`}>
-                  {photo.synced ? 'Synced' : 'Pending'}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  // Tasks Component
-  const Tasks = () => (
-    <div>
-      <h2 className="section-title">My Assigned Task</h2>
-
-      <section className="card">
-        <h3>Assignment Filters</h3>
-        <div className="form-group">
-          <input
-            type="text"
-            placeholder="Search assignments..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="form-control"
-          />
-        </div>
-        <div className="form-group">
-          <select
-            value={filterPriority}
-            onChange={(e) => setFilterPriority(e.target.value)}
-            className="form-control"
-          >
-            <option value="all">All Assignment Priorities</option>
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-          </select>
-        </div>
-      </section>
-
-      <section className="card">
-        <h3>Assigned Tasks ({filteredTasks.length})</h3>
-        {filteredTasks.length === 0 ? (
-          <p>No assignments have been assigned to you yet.</p>
-        ) : (
-          <div className="task-list">
-            {filteredTasks.map(task => (
-              <div key={task.id} className="task-item">
-                <div className="task-header">
-                  <h4>{task.title}</h4>
-                  <span className={`badge ${
-                    task.priority === 'high' ? 'badge-danger' :
-                    task.priority === 'medium' ? 'badge-warning' : 'badge-success'
-                  }`}>
-                    {task.priority}
-                  </span>
-                </div>
-                <p>{task.description}</p>
-                <div className="task-meta">
-                  <span>{formatDate(task.createdAt)}</span>
-                  {task.synced ? (
-                    <span className="badge badge-success">Synced</span>
-                  ) : (
-                    <span className="badge badge-warning">Pending</span>
-                  )}
-                </div>
-                {task.location && (
-                  <div className="task-location">
-                    📍 {task.location}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-    </div>
-  )
-
-// Inspection Photos Component
-const Photos = () => (
-  <div>
-    <h2 className="section-title">Photo Gallery</h2>
-
-    <div className="stats-grid">
-      <div className="stat-card">
-        <h3>Total Inspection Photos</h3>
-        <p className="stat-number">{photos.length}</p>
+      <div className="tasks-online">
+        <span className="online-dot"></span>
+        Online
       </div>
 
-      <div className="stat-card">
-        <h3>Photos Pending Upload</h3>
-        <p className="stat-number">
-          {photos.filter(photo => !photo.synced).length}
-        </p>
+      <div className="tasks-title">
+        <h1>My Assigned Task</h1>
+        <p>View and manage your assigned work.</p>
       </div>
-    </div>
 
-      <section className="card">
-        <h3>Capture New Photo</h3>
-        <button
-          className="btn btn-secondary btn-block"
-          onClick={capturePhoto}
+      <section className="assignment-filter-card">
+        <h2>Assignment Filters</h2>
+
+        <input
+          type="text"
+          placeholder="Search assignments..."
+          value={taskSearch}
+          onChange={event => setTaskSearch(event.target.value)}
+        />
+
+        <select
+          value={priorityFilter}
+          onChange={event => setPriorityFilter(event.target.value)}
         >
-          📷 Capture Inspection Photos
+          <option value="All">All Assignment Priorities</option>
+          <option value="High">High Priority</option>
+          <option value="Medium">Medium Priority</option>
+          <option value="Low">Low Priority</option>
+        </select>
+
+        <button
+          className="clear-filter-button"
+          onClick={() => {
+            setTaskSearch('');
+            setPriorityFilter('All');
+          }}
+        >
+          Clear Filters
         </button>
       </section>
 
-      <section className="card">
-        <h3>Inspection Gallery ({photos.length})</h3>
-        {photos.length === 0 ? (
-          <p>No photos captured yet.</p>
-        ) : (
-          <div className="photo-grid">
-            {photos.map(photo => (
-              <div key={photo.id} className="photo-item">
-                <img src={photo.url} alt="Captured" />
-                <div className="photo-meta">
-                  <span>{formatDate(photo.timestamp)}</span>
-                  {photo.synced ? (
-                    <span className="badge badge-success">Synced</span>
-                  ) : (
-                    <span className="badge badge-warning">Pending</span>
-                  )}
+      <section className="assigned-tasks-card">
+        <div className="assigned-tasks-heading">
+          <h2>Assigned Tasks ({filteredTasks.length})</h2>
+          <span>{tasks.length} total</span>
+        </div>
+
+        {filteredTasks.length > 0 ? (
+          <div className="assigned-task-list">
+            {filteredTasks.map(task => (
+              <article className="assigned-task-item" key={task.id}>
+                <div className="assigned-task-info">
+                  <h3>{task.title}</h3>
+                  <p>Created: {task.createdAt || 'Date unavailable'}</p>
+
+                  <div className="task-tags">
+                    <span className={`priority-tag ${(task.priority || 'Medium').toLowerCase()}`}>
+                      {task.priority || 'Medium'} Priority
+                    </span>
+
+                    <span className={`task-status ${
+                      task.status === 'Completed'
+                        ? 'completed'
+                        : task.status === 'In Progress'
+                        ? 'in-progress'
+                        : 'pending'
+                    }`}>
+                      {task.status || 'Pending'}
+                    </span>
+                  </div>
                 </div>
-              </div>
+
+                <select
+                  aria-label={`Update status for ${task.title}`}
+                  value={task.status || 'Pending'}
+                  onChange={event => updateTask(task.id, event.target.value)}
+                >
+                  <option value="Pending">Pending</option>
+                  <option value="In Progress">In Progress</option>
+                  <option value="Completed">Completed</option>
+                </select>
+              </article>
             ))}
+          </div>
+        ) : (
+          <div className="no-assigned-tasks">
+            <div className="no-task-icon">✓</div>
+            <h3>
+              {tasks.length === 0
+                ? 'No assignments have been assigned to you yet.'
+                : 'No matching assignments found.'}
+            </h3>
+            <p>
+              {tasks.length === 0
+                ? 'Your assigned tasks will appear here.'
+                : 'Try changing your search or priority filter.'}
+            </p>
           </div>
         )}
       </section>
+
     </div>
-  )
+  );
+};
 
-  // Settings Component
-  const Settings = () => (
-    <div>
-      <h2 className="section-title">Settings</h2>
 
-      <div className="card">
-        <h3>App Information</h3>
-        <div className="settings-info">
-          <p><strong>App Name:</strong> LineSafe</p>
-          <p><strong>Version:</strong> 1.0.0</p>
-          <p><strong>Status:</strong> {isOnline ? 'Online' : 'Offline'}</p>
+  const Photos = () => (
+  <div className="photos-page">
+    <div className="photos-heading">
+      <div>
+        <span className="photos-eyebrow">WORKER INSPECTION CENTRE</span>
+        <h1>Photo Gallery</h1>
+        <p>Capture and manage your site inspection photos.</p>
+      </div>
+
+      <span className="photos-online">
+        <i></i> {isOnline ? 'Online' : 'Offline'}
+      </span>
+    </div>
+
+    <section className="photo-stats">
+      <article className="photo-stat-card">
+        <div className="photo-stat-icon">📷</div>
+        <p>Total Inspection Photos</p>
+        <strong>{photos.length}</strong>
+      </article>
+
+      <article className="photo-stat-card">
+        <div className="photo-stat-icon pending-icon">☁</div>
+        <p>Photos Pending Upload</p>
+        <strong>{photos.length}</strong>
+      </article>
+    </section>
+
+    <section className="capture-photo-card">
+      <div>
+        <h2>Capture New Photo</h2>
+        <p>Use your device camera to capture a site inspection.</p>
+      </div>
+
+      <button
+        className="capture-photo-button"
+        onClick={startCamera}
+        type="button"
+      >
+        📷 Capture Inspection Photo
+      </button>
+
+      {cameraError && (
+        <p className="camera-error">{cameraError}</p>
+      )}
+    </section>
+
+    <section className="inspection-gallery-card">
+      <div className="gallery-heading">
+        <div>
+          <h2>Inspection Gallery ({photos.length})</h2>
+          <p>Your captured inspection photos appear here.</p>
         </div>
       </div>
 
-      {showInstallButton && (
-        <div className="card">
-          <h3>Install App</h3>
-          <p>Install LineSafe on your device for quick access</p>
-          <button
-            className="btn btn-primary"
-            onClick={showInstallPrompt}
-          >
-            📲 Install App
-          </button>
+      {photos.length > 0 ? (
+        <div className="inspection-photo-grid">
+          {photos.map(photo => (
+            <article className="inspection-photo-item" key={photo.id}>
+              {photo.image ? (
+                <img src={photo.image} alt="Site inspection" />
+              ) : (
+                <div className="old-photo-placeholder">
+                  📷 Photo record
+                </div>
+              )}
+
+              <div className="inspection-photo-info">
+                <strong>Site Inspection</strong>
+                <span>{photo.createdAt}</span>
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <div className="empty-photo-gallery">
+          <div>📷</div>
+          <h3>No photos captured yet</h3>
+          <p>Click the capture button above to take your first inspection photo.</p>
         </div>
       )}
+    </section>
+  </div>
+);
 
-      <div className="card">
-        <h3>Data Management</h3>
-        <div className="settings-actions">
-          <button
-            className="btn btn-primary"
-            onClick={syncData}
-          >
-            🔁 Sync Data Now
+ 
+const Settings = () => {
+  const [openSection, setOpenSection] = useState("");
+  const [darkMode, setDarkMode] = useState(false);
+  const [language, setLanguage] = useState("English");
+  const [emergencyName, setEmergencyName] = useState(
+    localStorage.getItem("linesafeEmergencyName") || ""
+  );
+  const [emergencyPhone, setEmergencyPhone] = useState(
+    localStorage.getItem("linesafeEmergencyPhone") || ""
+  );
+  const [contactSaved, setContactSaved] = useState(false);
+
+  const toggleSection = (section) => {
+    setOpenSection((current) => current === section ? "" : section);
+  };
+
+  const exportDataPDF = () => {
+    const pdf = new jsPDF();
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const margin = 15;
+    let y = 20;
+
+    const addLine = (text, fontSize = 10, bold = false) => {
+      pdf.setFont("helvetica", bold ? "bold" : "normal");
+      pdf.setFontSize(fontSize);
+
+      const lines = pdf.splitTextToSize(
+        String(text),
+        pageWidth - margin * 2
+      );
+
+      if (y + lines.length * 6 > 275) {
+        pdf.addPage();
+        y = 20;
+      }
+
+      pdf.text(lines, margin, y);
+      y += lines.length * 6 + 3;
+    };
+
+    const addSection = (heading, data) => {
+      y += 5;
+      addLine(heading, 14, true);
+
+      if (!Array.isArray(data) || data.length === 0) {
+        addLine("No records available.");
+        return;
+      }
+
+      data.forEach((item, index) => {
+        addLine(`${index + 1}. ${JSON.stringify(item)}`);
+      });
+    };
+
+    addLine("LineSafe - Worker Data Report", 18, true);
+    addLine(`Generated: ${new Date().toLocaleString()}`);
+    addSection("Tasks", tasks);
+    addSection("Photo Records", photos);
+    addSection("Recent Activity", activities);
+
+    pdf.save("LineSafe-Worker-Report.pdf");
+  };
+
+  const saveEmergencyContact = () => {
+    localStorage.setItem("linesafeEmergencyName", emergencyName);
+    localStorage.setItem("linesafeEmergencyPhone", emergencyPhone);
+    setContactSaved(true);
+  };
+
+  return (
+    <div className={`settings-page ${darkMode ? "settings-dark" : ""}`}>
+      <div className="settings-heading">
+        <div>
+          <h1>Settings</h1>
+          <p>Manage your safety, preferences and LineSafe data.</p>
+        </div>
+        <div className="settings-heading-icon">⚙️</div>
+      </div>
+
+      <section className="settings-card safety-card">
+        <h2>🛡️ Safety Settings</h2>
+        <p className="settings-description">
+          Keep important safety information easy to access.
+        </p>
+
+        <div className="settings-button-grid">
+          <button onClick={() => toggleSection("contact")}>
+            📞 Emergency Contact
+          </button>
+          <button onClick={() => toggleSection("sos")}>
+            🚨 SOS Assistance
+          </button>
+          <button onClick={() => toggleSection("guidelines")}>
+            📋 Safety Guidelines
+          </button>
+          <button onClick={() => toggleSection("history")}>
+            🕘 Emergency History
+          </button>
+        </div>
+
+        {openSection === "contact" && (
+          <div className="settings-expanded">
+            <h3>Emergency Contact</h3>
+            <label>Contact person</label>
+            <input
+              value={emergencyName}
+              onChange={(e) => {
+                setEmergencyName(e.target.value);
+                setContactSaved(false);
+              }}
+              placeholder="Enter contact person's name"
+            />
+            <label>Contact phone number</label>
+            <input
+              value={emergencyPhone}
+              onChange={(e) => {
+                setEmergencyPhone(e.target.value);
+                setContactSaved(false);
+              }}
+              placeholder="Enter phone number"
+            />
+            <button className="settings-action" onClick={saveEmergencyContact}>
+              Save Emergency Contact
+            </button>
+            {contactSaved && <p className="settings-success">Contact saved on this device.</p>}
+          </div>
+        )}
+
+        {openSection === "sos" && (
+          <div className="settings-expanded">
+            <h3>SOS Assistance</h3>
+            <p>
+              If there is an emergency, move to a safe location if possible
+              and contact local emergency services or your site supervisor.
+            </p>
+            <p>
+              LineSafe's SOS information panel does not automatically contact
+              emergency services.
+            </p>
+          </div>
+        )}
+
+        {openSection === "guidelines" && (
+          <div className="settings-expanded">
+            <h3>Safety Guidelines</h3>
+            <ul>
+              <li>Follow your workplace safety procedures.</li>
+              <li>Use only equipment you are trained and authorised to use.</li>
+              <li>Keep a safe distance from electrical hazards.</li>
+              <li>Report unsafe conditions to your supervisor.</li>
+              <li>Take site photos only from a safe, authorised location.</li>
+            </ul>
+          </div>
+        )}
+
+        {openSection === "history" && (
+          <div className="settings-expanded">
+            <h3>Emergency History</h3>
+            <p>
+              {activities.filter((item) =>
+                String(item.type || item.title || "")
+                  .toLowerCase()
+                  .includes("emergency")
+              ).length} emergency-related activity record(s) found.
+            </p>
+            <p>Emergency records are based on activity saved in this browser.</p>
+          </div>
+        )}
+      </section>
+
+      <section className="settings-card general-card">
+        <h2>⚙️ General Settings</h2>
+        <p className="settings-description">
+          Personalise your LineSafe experience.
+        </p>
+
+        <div className="settings-button-grid">
+          <button onClick={() => toggleSection("language")}>🌐 Language</button>
+          <button onClick={() => toggleSection("theme")}>🎨 Theme</button>
+          <button onClick={() => toggleSection("help")}>💬 Help & Support</button>
+          <button onClick={() => toggleSection("privacy")}>🔒 Privacy Policy</button>
+          <button onClick={() => toggleSection("terms")}>📄 Terms & Conditions</button>
+        </div>
+
+        {openSection === "language" && (
+          <div className="settings-expanded">
+            <h3>Choose Language</h3>
+            <select value={language} onChange={(e) => setLanguage(e.target.value)}>
+              <option>English</option>
+              <option>Hindi</option>
+              <option>Telugu</option>
+            </select>
+            <p>Selected language: {language}. This selection is a preference only; the page text is currently in English.</p>
+          </div>
+        )}
+
+        {openSection === "theme" && (
+          <div className="settings-expanded">
+            <h3>Display Theme</h3>
+            <button className="settings-action" onClick={() => setDarkMode(false)}>
+              ☀️ Light Theme
+            </button>
+            <button className="settings-action" onClick={() => setDarkMode(true)}>
+              🌙 Dark Theme
+            </button>
+            <p>Choose the appearance of this Settings page.</p>
+          </div>
+        )}
+
+        {openSection === "help" && (
+          <div className="settings-expanded">
+            <h3>Help & Support</h3>
+            <p>
+              For assistance with your tasks or account, contact your
+              LineSafe administrator or site supervisor.
+            </p>
+          </div>
+        )}
+
+        {openSection === "privacy" && (
+          <div className="settings-expanded">
+            <h3>Privacy Information</h3>
+            <p>
+              This dashboard stores task, photo-record and activity information
+              in this browser. Avoid entering confidential information on a
+              shared device.
+            </p>
+          </div>
+        )}
+
+        {openSection === "terms" && (
+          <div className="settings-expanded">
+            <h3>Terms & Conditions</h3>
+            <p>
+              LineSafe is a workplace record-keeping and safety-support
+              application. Always follow your organisation's official safety
+              rules and instructions.
+            </p>
+          </div>
+        )}
+      </section>
+
+      <section className="settings-card data-card">
+        <h2>📁 Data Management</h2>
+        <p className="settings-description">
+          Export or manage the records saved on this device.
+        </p>
+
+        <div className="settings-button-grid">
+          <button className="settings-export" onClick={exportDataPDF}>
+            📥 Export Data as PDF
           </button>
           <button
-            className="btn btn-secondary"
-            onClick={() => showBrowserNotification('Test Notification', 'This is a test push notification!')}
-          >
-            📢 Test Notification
-          </button>
-          <button
-            className="btn btn-secondary"
-            onClick={exportData}
-          >
-            📤 Export Data
-          </button>
-          <button
-            className="btn btn-danger"
-            onClick={clearAllData}
+            className="settings-clear"
+            onClick={() => {
+              if (
+                window.confirm(
+                  "Clear all locally saved tasks, photo records and activity?"
+                )
+              ) {
+                setTasks([]);
+                setPhotos([]);
+                setActivities([]);
+              }
+            }}
           >
             🗑️ Clear All Data
           </button>
         </div>
-      </div>
-
-      <div className="card">
-        <h3>About LineSafe</h3>
-        <p>
-          LineSafe is a Progressive Web App designed for field service workers.
-          It works offline and syncs data when online.
+        <p className="settings-note">
+          The PDF includes the task, photo-record and recent-activity data
+          currently available in this dashboard.
         </p>
-      </div>
-    </div>
-  )
+      </section>
 
-  // Render current page
+      <section className="settings-card about-card">
+        <h2>ℹ️ About LineSafe</h2>
+        <p>
+          LineSafe is a worker-focused application designed to support
+          workplace safety, task records and site photo documentation.
+        </p>
+        <span className="settings-version">LineSafe Worker Dashboard</span>
+      </section>
+    </div>
+  );
+};
+
+
   const renderPage = () => {
-    switch(currentPage) {
-      case 'dashboard':
-        return <Dashboard />
-      case 'tasks':
-        return <Tasks />
-      case 'photos':
-        return <Photos />
-      case 'settings':
-        return <Settings />
-      default:
-        return <Dashboard />
+    switch (currentPage) {
+      case 'dashboard': return <Dashboard />;
+      case 'tasks': return <Tasks />;
+      case 'photos': return <Photos />;
+      case 'settings': return <Settings />;
+      default: return <Dashboard />;
     }
-  }
+  };
 
   return (
-    <div className="app">
+    <div className="app worker-dashboard">
       <header className="header">
-        <div className="container">
-          <nav className="navbar">
-            <a href="#" className="navbar-brand" onClick={(e) => { e.preventDefault();setCurrentPage('dashboard');}}>
-              <img src={linesafeLogo} alt="LineSafe Logo" className="navbar-logo" />
-              <span>LineSafe</span>
-            </a>
-            <div className="navbar-menu">
-              <a
-                href="#"
-                className={`nav-link ${currentPage === 'dashboard' ? 'active' : ''}`}
-                onClick={(e) => {e.preventDefault(); navigateTo('dashboard')}}
-              >
-                Dashboard
-              </a>
-              <a
-                href="#"
-                className={`nav-link ${currentPage === 'tasks' ? 'active' : ''}`}
-                onClick={(e) => {e.preventDefault(); navigateTo('tasks')}}
-              >
-                Tasks
-              </a>
-              <a
-                href="#"
-                className={`nav-link ${currentPage === 'photos' ? 'active' : ''}`}
-                onClick={(e) => {e.preventDefault(); navigateTo('photos')}}
-              >
-                Photos
-              </a>
-              <a
-                href="#"
-                className={`nav-link ${currentPage === 'settings' ? 'active' : ''}`}
-                onClick={(e) => {e.preventDefault(); navigateTo('settings')}}
-              >
-                Settings
-              </a>
-            </div>
-          </nav>
+        <div className="topbar">
+          <button className="navbar-brand" onClick={() => navigateTo('dashboard')}>
+            <img src={linesafeLogo} alt="LineSafe Logo" className="navbar-logo" />
+            <span>LineSafe</span>
+          </button>
+
+          {/* Profile is positioned in the top-right of the header. */}
+          <div className="header-profile">
+            <button className="header-profile-trigger" type="button" aria-expanded={profileOpen} onClick={() => {
+              setProfileOpen(open => !open);
+              setProfileView('menu');
+              setProfileMessage('');
+              setProfileError('');
+            }}>
+              <span className="header-profile-avatar">{profileName.trim().charAt(0).toUpperCase() || 'W'}</span>
+              <span className="header-profile-name">{profileName}</span>
+              <span className={`profile-chevron ${profileOpen ? 'expanded' : ''}`}>⌄</span>
+            </button>
+
+            {profileOpen && (
+              <div className="profile-dropdown header-profile-dropdown">
+                {profileView === 'menu' && <>
+                  <button type="button" onClick={() => { setProfileMessage(''); setProfileError(''); setProfileView('details'); }}>View Profile</button>
+                  <button type="button" onClick={() => { setEditedName(profileName); setEditedEmail(auth.currentUser?.email || ''); setProfileMessage(''); setProfileError(''); setProfileView('edit'); }}>Edit Name &amp; Email</button>
+                  <button type="button" onClick={() => { setNewPassword(''); setProfileMessage(''); setProfileError(''); setProfileView('password'); }}>Change Password</button>
+                  <button type="button" onClick={logoutWorker}>Logout</button>
+                </>}
+
+                {profileView === 'details' && <div className="profile-details">
+                  <strong>{profileName}</strong>
+                  <span>{auth.currentUser?.email || 'No email available'}</span>
+                  <span className="profile-connection"><i className={isOnline ? 'status-green' : 'status-red'}>●</i>{isOnline ? 'Online' : 'Offline'}</span>
+                  <button type="button" onClick={() => setProfileView('menu')}>Back</button>
+                </div>}
+
+                {profileView === 'edit' && <div className="profile-edit-form">
+                  <form onSubmit={saveProfileName}>
+                    <label htmlFor="worker-profile-name">Worker name</label>
+                    <input id="worker-profile-name" value={editedName} onChange={event => setEditedName(event.target.value)} required maxLength={40} />
+                    <button type="submit">Save Name</button>
+                  </form>
+                  <form onSubmit={saveWorkerEmail}>
+                    <label htmlFor="worker-profile-email">Email address</label>
+                    <input id="worker-profile-email" type="email" value={editedEmail} onChange={event => setEditedEmail(event.target.value)} required />
+                    <button type="submit">Save Email</button>
+                  </form>
+                  <button type="button" onClick={() => setProfileView('menu')}>Back</button>
+                </div>}
+
+                {profileView === 'password' && <form className="profile-edit-form" onSubmit={saveWorkerPassword}>
+                  <label htmlFor="worker-new-password">New password</label>
+                  <input id="worker-new-password" type="password" value={newPassword} onChange={event => setNewPassword(event.target.value)} placeholder="Enter new password" minLength={8} required />
+                  <button type="submit">Update Password</button>
+                  <button type="button" onClick={() => setProfileView('menu')}>Back</button>
+                </form>}
+
+                {profileMessage && <p className="profile-success">{profileMessage}</p>}
+                {profileError && <p className="profile-error">{profileError}</p>}
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
-      {!isOnline && (
-        <div className="offline-indicator">
-          ⚠️ You are currently offline. Data will be synced when online.
+      {!isOnline && <div className="offline-indicator">You are currently offline. Your locally saved data remains available.</div>}
+      {cameraOpen && (
+  <div className="camera-modal">
+    <div className="camera-window">
+      <div className="camera-window-heading">
+        <div>
+          <h2>Site Inspection Camera</h2>
+          <p>Position the camera towards the inspection area.</p>
         </div>
+
+        <button
+          type="button"
+          className="camera-close-button"
+          onClick={stopCamera}
+          aria-label="Close camera"
+        >
+          ✕
+        </button>
+      </div>
+
+      <video
+        ref={videoRef}
+        className="camera-preview"
+        autoPlay
+        muted
+        playsInline
+      />
+
+      <canvas ref={canvasRef} hidden />
+
+      {cameraError && (
+        <p className="camera-error">{cameraError}</p>
       )}
 
-      <main className="main-content">
-        <div className="container">
-          <div className="status-bar">
-            <div className={`status-dot ${!isOnline ? 'offline' : ''}`}></div>
-            <span>{isOnline ? 'Online' : 'Offline'}</span>
-            {location && (
-              <span>• Location: {location.latitude.toFixed(4)}, {location.longitude.toFixed(4)}</span>
-            )}
-          </div>
+      <div className="camera-controls">
+        <button
+          type="button"
+          className="camera-cancel-button"
+          onClick={stopCamera}
+        >
+          Cancel
+        </button>
 
-          {notifications.length > 0 && (
-            <div className="notifications">
-              {notifications.map(notification => (
-                <div
-                  key={notification.id}
-                  className={`notification ${notification.type}`}
-                >
-                  {notification.type === 'success' ? '✓' : '⚠️'}
-                  {notification.message}
-                </div>
-              ))}
-            </div>
-          )}
-
-          {renderPage()}
-        </div>
-      </main>
+        <button
+          type="button"
+          className="camera-capture-button"
+          onClick={capturePhoto}
+        >
+          📸 Capture Photo
+        </button>
+      </div>
     </div>
-  )
+  </div>
+)}
+
+      <div className="dashboard-layout">
+        <aside className="sidebar">
+          <div className="worker-illustration" aria-hidden="true">👷</div>
+          <h2>Welcome back, {profileName}!</h2>
+          <p className="online-status"><span className={isOnline ? 'status-green' : 'status-red'}>●</span>{isOnline ? 'Online' : 'Offline'}</p>
+          <div className="sidebar-links">
+            {navItems.map(item => <button key={item.id} className={currentPage === item.id ? 'selected' : ''} onClick={() => navigateTo(item.id)}><span>{item.icon}</span>{item.label}</button>)}
+          </div>
+        </aside>
+        <main className={currentPage === 'dashboard' ? 'main-content dashboard-content' : 'main-content'}>{renderPage()}</main>
+      </div>
+    </div>
+  );
 }
 
-export default App
+export default WorkerDashboard;
