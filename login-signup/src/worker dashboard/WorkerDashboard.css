@@ -2105,3 +2105,487 @@
   }
 }
 
+/* ==================================
+   LineSafe Emergency SOS Page
+================================== */
+
+.sos-page {
+  min-height: 100%;
+  padding: 28px;
+  box-sizing: border-box;
+  background: linear-gradient(135deg, #eaf1fa, #e5f7f5);
+  border-radius: 16px;
+  color: #263b55;
+}
+
+.sos-page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 28px;
+  text-align: left;
+}
+
+.sos-heading-icon {
+  font-size: 36px;
+  background: #dceaff;
+  padding: 12px;
+  border-radius: 14px;
+}
+
+.sos-page-heading h1 {
+  color: #173e70;
+  margin: 0 0 6px;
+  font-size: 27px;
+}
+
+.sos-page-heading p {
+  color: #6a7e96;
+  margin: 0;
+}
+
+.sos-status-card,
+.sos-location-card,
+.sos-help-card,
+.sos-history-card {
+  background: #ffffff;
+  border-radius: 17px;
+  padding: 28px;
+  margin-bottom: 23px;
+  box-shadow: 0 5px 20px rgba(35, 65, 100, 0.09);
+  border: 1px solid #e0eaf5;
+}
+
+.sos-status-card {
+  text-align: center;
+  border-top: 5px solid #df4854;
+}
+
+.sos-card-icon {
+  font-size: 32px;
+  margin-bottom: 8px;
+}
+
+.sos-status-card h2,
+.sos-location-card h2,
+.sos-help-card h2,
+.sos-history-card h2 {
+  color: #243f60;
+  margin-top: 0;
+}
+
+.sos-status-card h3 {
+  font-size: 29px;
+  margin: 15px 0;
+}
+
+.sos-ready {
+  color: #159b68;
+}
+
+.sos-recorded {
+  color: #d34b55;
+}
+
+.sos-status-card > p {
+  color: #687b91;
+  margin-bottom: 22px;
+}
+
+.sos-alert-button {
+  background: linear-gradient(135deg, #e94c54, #c9273c);
+  color: white;
+  border: none;
+  border-radius: 9px;
+  padding: 14px 25px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.sos-alert-button:hover {
+  background: #b91f32;
+  transform: translateY(-2px);
+}
+
+.sos-disclaimer {
+  max-width: 520px;
+  margin: 17px auto 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #8290a0 !important;
+}
+
+.sos-location-card {
+  border-top: 5px solid #3284db;
+  text-align: center;
+}
+
+.sos-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.sos-section-title > span {
+  font-size: 28px;
+}
+
+.sos-section-title h2 {
+  margin-bottom: 5px;
+}
+
+.sos-section-title p {
+  color: #78899e;
+  margin: 0;
+  font-size: 13px;
+}
+
+.sos-location-button {
+  background: linear-gradient(135deg, #367fe9, #2059c8);
+  color: white;
+  border: none;
+  padding: 13px 22px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sos-location-button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.sos-location-details {
+  margin-top: 17px;
+  padding: 15px;
+  background: #edf6ff;
+  border-radius: 10px;
+  display: inline-block;
+  min-width: 240px;
+  text-align: left;
+}
+
+.sos-location-details p {
+  margin: 7px 0;
+  color: #35516e;
+}
+
+.sos-location-placeholder {
+  color: #7d8da1;
+  margin-top: 15px;
+}
+
+.sos-location-error {
+  color: #c52f42;
+  font-weight: 600;
+  margin-top: 15px;
+}
+
+.sos-help-card {
+  border-top: 5px solid #159d82;
+}
+
+.sos-contact-details {
+  background: #eff9f6;
+  border-radius: 10px;
+  padding: 15px 18px;
+  line-height: 1.8;
+  color: #315c55;
+}
+
+.sos-help-message {
+  margin-top: 17px;
+  padding: 16px;
+  background: #fff5e9;
+  border-left: 4px solid #ed9a38;
+  border-radius: 8px;
+  color: #76552d;
+  line-height: 1.6;
+}
+
+.sos-help-message p {
+  margin-bottom: 0;
+}
+
+.sos-history-card {
+  border-top: 5px solid #8067c9;
+}
+
+.sos-history-item {
+  display: flex;
+  gap: 13px;
+  padding: 14px 0;
+  border-bottom: 1px solid #e9eef5;
+}
+
+.sos-history-item > span {
+  font-size: 22px;
+}
+
+.sos-history-item p {
+  margin: 5px 0;
+  color: #657990;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.sos-history-item small {
+  color: #8b99a8;
+}
+
+.sos-empty-history {
+  color: #8090a2;
+  padding: 12px 0;
+}
+
+@media (max-width: 650px) {
+  .sos-page {
+    padding: 14px;
+  }
+
+  .sos-status-card,
+  .sos-location-card,
+  .sos-help-card,
+  .sos-history-card {
+    padding: 19px;
+  }
+
+  .sos-page-heading h1 {
+    font-size: 22px;
+  }
+
+  .sos-location-details {
+    min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+  }
+}
+/* SOS PAGE */
+
+.sos-page {
+  padding: 28px;
+  min-height: 100%;
+  background: linear-gradient(135deg, #eef5ff, #f3f8fc);
+  border-radius: 16px;
+}
+
+.sos-page-heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.sos-heading-icon {
+  width: 58px;
+  height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffe5e5;
+  border-radius: 16px;
+  font-size: 30px;
+}
+
+.sos-page-heading h1 {
+  margin: 0 0 6px;
+  color: #172b4d;
+}
+
+.sos-page-heading p {
+  margin: 0;
+  color: #687991;
+}
+
+.sos-status-card,
+.sos-location-card,
+.sos-help-card {
+  background: #ffffff;
+  border-radius: 18px;
+  padding: 26px;
+  margin-bottom: 22px;
+  box-shadow: 0 5px 22px rgba(35, 66, 110, 0.08);
+  border: 1px solid #e5edf7;
+}
+
+.sos-status-card {
+  text-align: center;
+  border-top: 5px solid #e94b55;
+  background: linear-gradient(145deg, #ffffff, #fff7f7);
+}
+
+.sos-card-icon {
+  font-size: 36px;
+  margin-bottom: 10px;
+}
+
+.sos-status-card h2,
+.sos-location-card h2,
+.sos-help-card h2 {
+  color: #172b4d;
+  margin-top: 0;
+}
+
+.sos-ready {
+  color: #16a36a;
+  font-size: 24px;
+  margin: 12px 0;
+}
+
+.sos-inactive {
+  color: #78869a;
+  font-size: 24px;
+  margin: 12px 0;
+}
+
+.sos-status-card p {
+  color: #64748b;
+}
+
+.sos-alert-button,
+.sos-deactivate-button,
+.sos-activate-button,
+.sos-location-button {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  margin: 14px auto 0;
+  padding: 14px 20px;
+  border: none;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.sos-alert-button {
+  background: #e53945;
+  color: #ffffff;
+}
+
+.sos-alert-button:hover {
+  background: #c92330;
+  transform: translateY(-2px);
+}
+
+.sos-deactivate-button {
+  background: #2475d0;
+  color: #ffffff;
+}
+
+.sos-deactivate-button:hover {
+  background: #165cae;
+}
+
+.sos-activate-button {
+  background: #16a36a;
+  color: #ffffff;
+}
+
+.sos-activate-button:hover {
+  background: #108454;
+}
+
+.sos-location-button {
+  background: #2475d0;
+  color: #ffffff;
+}
+
+.sos-location-button:hover {
+  background: #165cae;
+}
+
+.sos-location-button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.sos-disclaimer {
+  max-width: 520px;
+  margin: 18px auto 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #78869a;
+}
+
+.sos-section-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.sos-section-title > span {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #e9f2ff;
+  border-radius: 13px;
+  font-size: 25px;
+}
+
+.sos-section-title h2 {
+  margin-bottom: 5px;
+}
+
+.sos-section-title p {
+  color: #78869a;
+  margin: 0;
+}
+
+.sos-location-details {
+  margin-top: 20px;
+  padding: 16px;
+  background: #eff8f5;
+  border: 1px solid #d4eee2;
+  border-radius: 12px;
+}
+
+.sos-location-details p {
+  margin: 8px 0;
+  color: #285b48;
+}
+
+.sos-location-placeholder {
+  margin-top: 18px;
+  color: #78869a;
+}
+
+.sos-location-error {
+  color: #d73543;
+  margin-top: 14px;
+}
+
+.sos-contact-details {
+  background: #f0f6ff;
+  border-radius: 12px;
+  padding: 18px;
+  color: #344b69;
+  line-height: 1.8;
+}
+
+.sos-contact-details p {
+  margin: 5px 0;
+}
+
+@media (max-width: 600px) {
+  .sos-page {
+    padding: 16px;
+  }
+
+  .sos-status-card,
+  .sos-location-card,
+  .sos-help-card {
+    padding: 18px;
+  }
+}
+
