@@ -555,3 +555,373 @@ body {
 .sos-emergency .btn-danger:hover {
   background-color: #b91c1c;
 }
+
+/* ===== LineSafe Sidebar Layout ===== */
+
+.app-layout {
+  display: flex;
+  min-height: 100vh;
+  background: #f1f5fb;
+}
+
+.sidebar {
+  width: 230px;
+  min-width: 230px;
+  background: linear-gradient(180deg, #7993c3, #6980a2);
+  color: white;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+}
+
+.sidebar-brand {
+  text-align: center;
+  padding: 25px 15px 35px;
+}
+
+.sidebar-brand img {
+  width: 75px;
+  height: 75px;
+  object-fit: contain;
+}
+
+.sidebar-brand h2 {
+  margin: 5px 0;
+  color: white;
+  font-size: 25px;
+}
+
+.sidebar-menu {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  gap: 10px;
+}
+
+.sidebar-link {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 15px;
+  color: white;
+  text-decoration: none;
+  border-radius: 12px;
+  font-size: 16px;
+  transition: 0.2s;
+}
+
+.sidebar-link span {
+  font-size: 21px;
+}
+
+.sidebar-link:hover,
+.sidebar-link.active {
+  background: #8daffa;
+  color: white;
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  text-align: center;
+  padding: 20px 10px;
+  background: rgba(255,255,255,0.08);
+}
+
+.sidebar-footer-icon {
+  font-size: 30px;
+}
+
+.sidebar-footer p {
+  color: white;
+  line-height: 1.4;
+  margin: 8px 0 0;
+  font-weight: 600;
+}
+
+.app-main {
+  margin-left: 230px;
+  width: calc(100% - 230px);
+  min-height: 100vh;
+}
+
+.topbar {
+  height: 65px;
+  background: white;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 35px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+.topbar-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+}
+
+.app-main .main-content {
+  padding: 25px;
+}
+
+.app-main .container {
+  max-width: 100%;
+  width: 100%;
+  margin: 0;
+}
+
+@media (max-width: 768px) {
+  .sidebar {
+    width: 75px;
+    min-width: 75px;
+  }
+
+  .sidebar-brand h2,
+  .sidebar-link:not(.active),
+  .sidebar-footer p {
+    font-size: 0;
+  }
+
+  .sidebar-link {
+    justify-content: center;
+    padding: 15px 5px;
+  }
+
+  .sidebar-link span {
+    font-size: 22px;
+  }
+
+  .app-main {
+    margin-left: 75px;
+    width: calc(100% - 75px);
+  }
+
+  .app-main .main-content {
+    padding: 15px;
+  }
+}
+/* Empty Tasks State */
+.empty-tasks {
+  text-align: center;
+  padding: 45px 20px;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  margin-top: 15px;
+}
+
+.empty-tasks-icon {
+  font-size: 42px;
+  margin-bottom: 12px;
+}
+
+.empty-tasks h3 {
+  color: #1e3a8a;
+  font-size: 20px;
+  margin-bottom: 8px;
+}
+
+.empty-tasks p {
+  color: #475569;
+  margin-bottom: 8px;
+}
+
+.empty-tasks span {
+  color: #64748b;
+  font-size: 14px;
+}
+/* Assignment Filters Layout */
+.assignment-filters {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 15px;
+  align-items: end;
+}
+
+.assignment-filters h3 {
+  grid-column: 1 / -1;
+  margin-bottom: 0;
+}
+
+.assignment-filters .form-group {
+  margin-bottom: 0;
+}
+
+@media (max-width: 768px) {
+  .assignment-filters {
+    grid-template-columns: 1fr;
+  }
+}
+/* Assigned Task Cards */
+.task-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 20px;
+}
+
+.task-item {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-left: 5px solid #2563eb;
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.05);
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.task-item:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+}
+
+.task-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.task-header h4 {
+  color: #1e293b;
+  font-size: 18px;
+  margin: 0;
+}
+
+.task-progress {
+  margin-top: 18px;
+}
+
+.task-progress h4 {
+  margin-bottom: 10px;
+  color: #334155;
+}
+
+.task-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid #e2e8f0;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.task-location {
+  margin-top: 12px;
+  color: #475569;
+  font-size: 14px;
+}
+/* Team Details inside Task Card */
+.task-team-details {
+  margin-top: 18px;
+  padding: 15px;
+  background: #f1f5f9;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+}
+
+.task-team-details p {
+  margin: 8px 0;
+  color: #334155;
+  font-size: 14px;
+}
+
+.task-team-details strong {
+  color: #1e3a8a;
+}
+
+.task-team-details ul {
+  margin: 8px 0 0 20px;
+  padding: 0;
+}
+
+.task-team-details li {
+  margin-bottom: 5px;
+  color: #475569;
+}
+/* Overall Team Progress */
+.team-progress {
+  margin-top: 18px;
+  padding: 15px;
+  background: #f8fafc;
+  border-radius: 10px;
+}
+
+.team-progress h4 {
+  color: #1e3a8a;
+  margin-bottom: 12px;
+}
+
+.progress-track {
+  width: 100%;
+  height: 10px;
+  background: #dbeafe;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: #2563eb;
+  border-radius: 20px;
+  transition: width 0.3s ease;
+}
+
+.team-progress p {
+  margin-top: 8px;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+}
+/* Interactive Task Overview */
+.task-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 18px;
+  margin: 20px 0 25px;
+}
+
+.task-overview-card {
+  background: white;
+  padding: 22px;
+  border-radius: 14px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 3px 10px rgba(0,0,0,0.05);
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+
+.task-overview-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 8px 20px rgba(37,99,235,0.15);
+  border-color: #2563eb;
+}
+
+.task-overview-card span {
+  font-size: 27px;
+}
+
+.task-overview-card h3 {
+  font-size: 28px;
+  color: #1e3a8a;
+  margin: 12px 0 5px;
+}
+
+.task-overview-card p {
+  color: #64748b;
+  margin: 0;
+  font-size: 14px;
+}
+
+@media (max-width: 768px) {
+  .task-overview-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

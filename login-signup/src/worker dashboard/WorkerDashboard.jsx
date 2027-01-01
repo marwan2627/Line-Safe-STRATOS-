@@ -278,6 +278,23 @@ function App() {
   const navigateTo = (page) => {
     setCurrentPage(page)
   }
+  // Task Status Overview Counts
+const taskCounts = {
+  assigned: tasks.length,
+
+  pending: tasks.filter(task =>
+    task.status === 'pending' &&
+    task.progressStatus !== 'in-progress'
+  ).length,
+
+  inProgress: tasks.filter(task =>
+    task.progressStatus === 'in-progress'
+  ).length,
+
+  completed: tasks.filter(task =>
+    task.status === 'completed'
+  ).length
+};
 
   // Filter tasks
   const filteredTasks = tasks.filter(task => {
@@ -286,7 +303,15 @@ function App() {
 
   const matchesFilter = filterPriority === 'all' || task.priority === filterPriority;
 
-  const matchesStatus = taskStatusFilter === 'all' || task.status === taskStatusFilter;
+  const matchesStatus =
+  taskStatusFilter === 'all' ||
+  (taskStatusFilter === 'pending' &&
+    task.status === 'pending' &&
+    task.progressStatus !== 'in-progress') ||
+  (taskStatusFilter === 'in-progress' &&
+    task.progressStatus === 'in-progress') ||
+  (taskStatusFilter === 'completed' &&
+    task.status === 'completed');
 
   return matchesSearch && matchesFilter && matchesStatus;
 });
@@ -394,9 +419,35 @@ const totalPhotos = photos.length
   const Tasks = () => (
     <div>
       <h2 className="section-title">My Assigned Task</h2>
-      
-      <section className="card">
-        <h3>Assignment Filters</h3>
+      <div className="task-overview-grid">
+
+  <div className="task-overview-card" onClick={() => setTaskStatusFilter('all')}>
+    <span>📋</span>
+    <h3>{taskCounts.assigned}</h3>
+    <p>Assigned Tasks</p>
+  </div>
+
+  <div className="task-overview-card" onClick={() => setTaskStatusFilter('pending')}>
+    <span>⏳</span>
+    <h3>{taskCounts.pending}</h3>
+    <p>Pending</p>
+  </div>
+
+  <div className="task-overview-card" onClick={() => setTaskStatusFilter('in-progress')}>
+    <span>🔄</span>
+    <h3>{taskCounts.inProgress}</h3>
+    <p>In Progress</p>
+  </div>
+
+  <div className="task-overview-card" onClick={() => setTaskStatusFilter('completed')}>
+    <span>✅</span>
+    <h3>{taskCounts.completed}</h3>
+    <p>Completed</p>
+  </div>
+
+</div>
+      <section className="card assignment-filters">
+  <h3>Assignment Filters</h3>
         <div className="form-group">
           <select
             value={taskStatusFilter}
@@ -405,6 +456,7 @@ const totalPhotos = photos.length
           >
             <option value="all">All Tasks</option>
             <option value="pending">Pending Tasks</option>
+            <option value="in-progress">In Progress</option>
             <option value="completed">Completed Tasks</option>
           </select>
         </div>
@@ -434,7 +486,12 @@ const totalPhotos = photos.length
       <section className="card">
         <h3>Assigned Tasks ({filteredTasks.length})</h3>
         {filteredTasks.length === 0 ? (
-          <p>No assignments have been assigned to you yet.</p>
+          <div className="empty-tasks">
+            <div className="empty-tasks-icon">📋</div>
+  <h3>No Assigned Tasks</h3>
+  <p>You currently have no tasks assigned to you.</p>
+  <span>New assignments from your admin will appear here.</span>
+</div>
         ) : (
           <div className="task-list">
             {filteredTasks.map(task => (
@@ -449,21 +506,56 @@ const totalPhotos = photos.length
                   </span>
                 </div>
                 <p>{task.description}</p>
-                <div className="task-progress">
-                  <h4>Task Progress</h4>
+                <div className="task-team-details">
+  {task.teamId && (
+    <p><strong>Team ID:</strong> {task.teamId}</p>
+  )}
 
-                  <select
-                    value={task.progressStatus || 'assigned'}
-                    onChange={(e) => updateTaskProgress(task.id, e.target.value)}
-                    className="form-control"
-                    disabled={task.status === 'completed'}
-                  >
-                    <option value="assigned">Assigned</option>
-                    <option value="reached">Reached Location</option>
-                    <option value="in-progress">Work in Progress</option>
-                    <option value="completed">Completed</option>
-                  </select>
-                </div>
+  {task.teamLeader && (
+    <p><strong>Team Leader:</strong> {task.teamLeader}</p>
+  )}
+
+  {task.teamMembers?.length > 0 && (
+    <div>
+      <strong>Team Members:</strong>
+      <ul>
+        {task.teamMembers.map((member, index) => (
+          <li key={index}>{member}</li>
+        ))}
+      </ul>
+    </div>
+  )}
+</div>
+                <div className="team-progress">
+  <h4>Overall Team Progress</h4>
+
+  <div className="progress-track">
+    <div
+      className="progress-fill"
+      style={{
+        width: `${task.teamProgress || 0}%`
+      }}
+    ></div>
+  </div>
+
+  <p>{task.teamProgress || 0}% Completed</p>
+</div>
+
+<div className="task-progress">
+  <h4>My Progress</h4>
+
+  <select
+    value={task.progressStatus || 'assigned'}
+    onChange={(e) => updateTaskProgress(task.id, e.target.value)}
+    className="form-control"
+    disabled={task.status === 'completed'}
+  >
+    <option value="assigned">Assigned</option>
+    <option value="reached">Reached Location</option>
+    <option value="in-progress">Work in Progress</option>
+    <option value="completed">Completed</option>
+  </select>
+</div>
                 <div className="task-meta">
                   <span>{formatDate(task.createdAt)}</span>
                   {task.synced ? (
@@ -767,53 +859,57 @@ const Settings = () => {
     }
   }
 
-  return (
-    <div className="app">
-      <header className="header">
-        <div className="container">
-          <nav className="navbar">
-            <a href="#" className="navbar-brand" onClick={(e) => { e.preventDefault();setCurrentPage('dashboard');}}>
-              <img src={linesafeLogo} alt="LineSafe Logo" className="navbar-logo" />
-              <span>LineSafe</span>
-            </a>
-            <div className="navbar-menu">
-              <a 
-                href="#" 
-                className={`nav-link ${currentPage === 'dashboard' ? 'active' : ''}`}
-                onClick={(e) => {e.preventDefault(); navigateTo('dashboard')}}
-              >
-                Dashboard
-              </a>
-              <a 
-                href="#" 
-                className={`nav-link ${currentPage === 'tasks' ? 'active' : ''}`}
-                onClick={(e) => {e.preventDefault(); navigateTo('tasks')}}
-              >
-                Tasks
-              </a>
-              <a 
-                href="#" 
-                className={`nav-link ${currentPage === 'sos' ? 'active' : ''}`}
-                onClick={(e) => {e.preventDefault();navigateTo('sos');}}
-              >
-                SOS
-              </a>
-              <a 
-                href="#" 
-                className={`nav-link ${currentPage === 'photos' ? 'active' : ''}`}
-                onClick={(e) => {e.preventDefault(); navigateTo('photos')}}
-              >
-                Photos
-              </a>
-              <a 
-                href="#" 
-                className={`nav-link ${currentPage === 'settings' ? 'active' : ''}`}
-                onClick={(e) => {e.preventDefault(); navigateTo('settings')}}
-              >
-                Settings
-              </a>
-            </div>
-          </nav>
+  
+return (
+  <div className="app-layout">
+
+    {/* Left Sidebar */}
+    <aside className="sidebar">
+      <div className="sidebar-brand">
+        <img src={linesafeLogo} alt="LineSafe Logo" />
+        <h2>LineSafe</h2>
+      </div>
+
+      <nav className="sidebar-menu">
+        <a href="#" className={`sidebar-link ${currentPage === 'dashboard' ? 'active' : ''}`}
+          onClick={(e) => { e.preventDefault(); navigateTo('dashboard') }}>
+          <span>🏠</span> Dashboard
+        </a>
+
+        <a href="#" className={`sidebar-link ${currentPage === 'tasks' ? 'active' : ''}`}
+          onClick={(e) => { e.preventDefault(); navigateTo('tasks') }}>
+          <span>📋</span> Tasks
+        </a>
+
+        <a href="#" className={`sidebar-link ${currentPage === 'photos' ? 'active' : ''}`}
+          onClick={(e) => { e.preventDefault(); navigateTo('photos') }}>
+          <span>🖼️</span> Photos
+        </a>
+
+        <a href="#" className={`sidebar-link ${currentPage === 'sos' ? 'active' : ''}`}
+          onClick={(e) => { e.preventDefault(); navigateTo('sos') }}>
+          <span>🚨</span> SOS
+        </a>
+
+        <a href="#" className={`sidebar-link ${currentPage === 'settings' ? 'active' : ''}`}
+          onClick={(e) => { e.preventDefault(); navigateTo('settings') }}>
+          <span>⚙️</span> Settings
+        </a>
+      </nav>
+
+      <div className="sidebar-footer">
+        <div className="sidebar-footer-icon">🛡️</div>
+        <p>Safe Work,<br />Better Tomorrow</p>
+      </div>
+    </aside>
+
+    {/* Main Content */}
+    <div className="app-main">
+
+      <header className="topbar">
+        <div className="topbar-status">
+          <span className={`status-dot ${!isOnline ? 'offline' : ''}`}></span>
+          {isOnline ? 'Online' : 'Offline'}
         </div>
       </header>
 
@@ -825,19 +921,18 @@ const Settings = () => {
 
       <main className="main-content">
         <div className="container">
-          <div className="status-bar">
-            <div className={`status-dot ${!isOnline ? 'offline' : ''}`}></div>
-            <span>{isOnline ? 'Online' : 'Offline'}</span>
-            {location && (
-              <span>• Location: {location.latitude.toFixed(4)}, {location.longitude.toFixed(4)}</span>
-            )}
-          </div>
+
+          {location && (
+            <div className="status-bar">
+              <span>📍 Location: {location.latitude.toFixed(4)}, {location.longitude.toFixed(4)}</span>
+            </div>
+          )}
 
           {notifications.length > 0 && (
             <div className="notifications">
               {notifications.map(notification => (
-                <div 
-                  key={notification.id} 
+                <div
+                  key={notification.id}
                   className={`notification ${notification.type}`}
                 >
                   {notification.type === 'success' ? '✓' : '⚠️'}
@@ -848,10 +943,13 @@ const Settings = () => {
           )}
 
           {renderPage()}
+
         </div>
       </main>
     </div>
-  )
+  </div>
+)
+
 }
 
 export default App
