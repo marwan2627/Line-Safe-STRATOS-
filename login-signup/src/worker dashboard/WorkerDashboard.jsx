@@ -625,27 +625,98 @@ const Photos = () => (
   )
 
   // Settings Component
-  const Settings = () => (
+ // Settings Component
+const Settings = () => {
+  const [notifications, setNotifications] = useState({
+    assignments: true,
+    safety: true,
+    updates: true,
+    taskStatus: true
+  });
+
+  const toggleNotification = (key) => {
+    setNotifications(prev => ({
+      ...prev,
+      [key]: !prev[key]
+    }));
+  };
+
+  return (
     <div>
       <h2 className="section-title">Settings</h2>
 
       <div className="card">
-        <h3>App Information</h3>
+        <h3>👤 Worker Profile</h3>
         <div className="settings-info">
-          <p><strong>App Name:</strong> LineSafe</p>
-          <p><strong>Version:</strong> 1.0.0</p>
-          <p><strong>Status:</strong> {isOnline ? 'Online' : 'Offline'}</p>
+          <p><strong>Name:</strong> Worker Name</p>
+          <p><strong>Worker ID:</strong> Not assigned</p>
+          <p><strong>Email:</strong> Not available</p>
+        </div>
+        <button className="btn btn-primary"
+          onClick={() => alert("Profile editing will be available soon.")}>
+          Edit Profile
+        </button>
+        <button className="btn btn-secondary"
+          onClick={() => alert("Password change will be connected to Firebase.")}>
+          Change Password
+        </button>
+      </div>
+
+      <div className="card">
+        <h3>🔔 Notification Settings</h3>
+        {[
+          ["assignments", "New assignment added"],
+          ["safety", "Important safety alerts"],
+          ["updates", "Work updates"],
+          ["taskStatus", "Task status notifications"]
+        ].map(([key, label]) => (
+          <div className="status-item" key={key}>
+            <span>{label}</span>
+            <button
+              className={`btn ${notifications[key] ? "btn-success" : "btn-secondary"}`}
+              onClick={() => toggleNotification(key)}
+            >
+              {notifications[key] ? "ON" : "OFF"}
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <div className="card">
+        <h3>📍 Location Settings</h3>
+        <p>Manage location sharing for worker monitoring.</p>
+        <button className="btn btn-primary"
+          onClick={() => alert("Location permission can be managed through your browser settings.")}>
+          Manage Location
+        </button>
+      </div>
+
+      <div className="card">
+        <h3>🛡️ Safety Settings</h3>
+        <div className="settings-actions">
+          <button className="btn btn-secondary" onClick={() => alert("Emergency contact details")}>Emergency Contact</button>
+          <button className="btn btn-secondary" onClick={() => alert("SOS assistance information")}>SOS Assistance</button>
+          <button className="btn btn-secondary" onClick={() => alert("Safety guidelines")}>Safety Guidelines</button>
+          <button className="btn btn-secondary" onClick={() => alert("Emergency reporting history")}>Emergency History</button>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3>⚙️ General Settings</h3>
+        <div className="settings-actions">
+          <button className="btn btn-secondary" onClick={() => alert("Language settings")}>Language</button>
+          <button className="btn btn-secondary" onClick={() => alert("Theme settings")}>Theme</button>
+          <button className="btn btn-secondary" onClick={() => alert("Help and support")}>Help & Support</button>
+          <button className="btn btn-secondary" onClick={() => alert("Privacy policy")}>Privacy Policy</button>
+          <button className="btn btn-secondary" onClick={() => alert("Terms and conditions")}>Terms & Conditions</button>
         </div>
       </div>
 
       {showInstallButton && (
         <div className="card">
           <h3>Install App</h3>
-          <p>Install LineSafe on your device for quick access</p>
-          <button
-            className="btn btn-primary"
-            onClick={showInstallPrompt}
-          >
+          <p>Install LineSafe on your device for quick access.</p>
+          <button className="btn btn-primary" onClick={showInstallPrompt}>
             📲 Install App
           </button>
         </div>
@@ -654,30 +725,13 @@ const Photos = () => (
       <div className="card">
         <h3>Data Management</h3>
         <div className="settings-actions">
-          <button
-            className="btn btn-primary"
-            onClick={syncData}
-          >
-            🔁 Sync Data Now
-          </button>
-          <button
-            className="btn btn-secondary"
-            onClick={() => showBrowserNotification('Test Notification', 'This is a test push notification!')}
-          >
+          <button className="btn btn-primary" onClick={syncData}>🔁 Sync Data Now</button>
+          <button className="btn btn-secondary"
+            onClick={() => showBrowserNotification("Test Notification", "This is a test push notification!")}>
             📢 Test Notification
           </button>
-          <button
-            className="btn btn-secondary"
-            onClick={exportData}
-          >
-            📤 Export Data
-          </button>
-          <button
-            className="btn btn-danger"
-            onClick={clearAllData}
-          >
-            🗑️ Clear All Data
-          </button>
+          <button className="btn btn-secondary" onClick={exportData}>📤 Export Data</button>
+          <button className="btn btn-danger" onClick={clearAllData}>🗑️ Clear All Data</button>
         </div>
       </div>
 
@@ -688,9 +742,129 @@ const Photos = () => (
           It works offline and syncs data when online.
         </p>
       </div>
-    </div>
-  )
 
+      <div className="card">
+        <h3>🚪 Logout</h3>
+        <button
+          className="btn btn-danger"
+          onClick={() => alert("Logout feature is not connected yet.")}
+        >
+          Logout
+        </button>
+      </div>
+    </div>
+  );
+};
+// SOS Emergency Page
+// SOS Emergency Page
+const SOS = () => {
+  const [locationError, setLocationError] = useState('');
+
+  const getCurrentLocation = () => {
+    if (!navigator.geolocation) {
+      setLocationError('Geolocation is not supported by this browser.');
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setLocation({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude
+        });
+        setLocationError('');
+      },
+      () => {
+        setLocationError('Unable to get location. Please allow location access.');
+      }
+    );
+  };
+
+  const activateSOS = () => {
+    setSosStatus('active');
+    addNotification('SOS mode activated', 'success');
+  };
+
+  const deactivateSOS = () => {
+    setSosStatus('inactive');
+    addNotification('SOS mode deactivated', 'success');
+  };
+
+  return (
+    <div>
+      <h2 className="section-title">Emergency SOS</h2>
+
+      <div className="card" style={{ textAlign: 'center', padding: '30px' }}>
+        <h3>SOS Status</h3>
+
+        <h1 style={{
+          color: sosStatus === 'active' ? '#2563eb' : '#dc2626',
+          fontSize: '36px'
+        }}>
+          {sosStatus === 'active' ? 'Active' : 'Inactive'}
+        </h1>
+
+        <p>
+          {sosStatus === 'active'
+            ? 'Emergency mode is currently active.'
+            : 'Emergency mode is currently inactive.'}
+        </p>
+
+        <button
+          className="btn btn-danger"
+          onClick={activateSOS}
+          disabled={sosStatus === 'active'}
+        >
+          🚨 Send SOS Alert
+        </button>
+
+        <button
+          className="btn btn-primary"
+          onClick={deactivateSOS}
+          disabled={sosStatus === 'inactive'}
+          style={{ marginLeft: '10px' }}
+        >
+          Deactivate SOS
+        </button>
+
+        <p style={{ fontSize: '12px', marginTop: '12px' }}>
+          Demo mode: No real emergency message is sent.
+        </p>
+      </div>
+
+      <div className="card" style={{ textAlign: 'center', padding: '30px' }}>
+        <h3>📍 Worker Location</h3>
+
+        <button
+          className="btn btn-primary"
+          onClick={getCurrentLocation}
+        >
+          Get Current Location
+        </button>
+
+        {location ? (
+          <div>
+            <p><strong>Status:</strong> Location Available</p>
+            <p><strong>Latitude:</strong> {location.latitude.toFixed(4)}</p>
+            <p><strong>Longitude:</strong> {location.longitude.toFixed(4)}</p>
+          </div>
+        ) : (
+          <p><strong>Status:</strong> Location Not Available</p>
+        )}
+
+        {locationError && <p>{locationError}</p>}
+      </div>
+
+      <div className="card" style={{ textAlign: 'center', padding: '30px' }}>
+        <h3>Emergency Help</h3>
+        <p>
+          If you face an emergency while working, contact your supervisor.
+        </p>
+        <p><strong>Supervisor:</strong> Site Supervisor</p>
+      </div>
+    </div>
+  );
+};
   // Render current page
   const renderPage = () => {
     switch(currentPage) {
@@ -700,6 +874,8 @@ const Photos = () => (
         return <Tasks />
       case 'photos':
         return <Photos />
+        case 'sos':
+  return <SOS />
       case 'settings':
         return <Settings />
       default:
