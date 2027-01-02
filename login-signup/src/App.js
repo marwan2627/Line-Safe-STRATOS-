@@ -24,7 +24,6 @@ import Teams from './pages/dashboard/Teams';
 import Lines from './pages/dashboard/Lines';
 import Assignments from './pages/dashboard/Assignments';
 import InspectionReports from './pages/dashboard/InspectionReports';
-import Engineers from './pages/dashboard/Engineers';
 import Emergency from './pages/dashboard/Emergency';
 import Notifications from './pages/dashboard/Notifications';
 import Monitoring from './pages/dashboard/Monitoring';
@@ -150,7 +149,6 @@ function AppContent() {
           <Route path="lines" element={<Lines />} />
           <Route path="assignments" element={<Assignments />} />
           <Route path="reports" element={<InspectionReports />} />
-          <Route path="engineers" element={<Engineers />} />
           <Route path="emergency" element={<Emergency />} />
           <Route path="notifications" element={<Notifications />} />
           <Route path="monitoring" element={<Monitoring />} />
