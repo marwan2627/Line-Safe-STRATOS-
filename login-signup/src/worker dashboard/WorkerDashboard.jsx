@@ -449,6 +449,9 @@ function WorkerDashboard() {
   const [workerProfileLoading, setWorkerProfileLoading] = useState(true);
   const [workerProfileError, setWorkerProfileError] = useState("");
 
+
+  // Profile state
+
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileView, setProfileView] = useState("menu");
 
