@@ -1,5 +1,6 @@
 
 import React, { useEffect, useState } from 'react';
+
 import {
   Box,
   Typography,
@@ -19,13 +20,27 @@ import {
   MenuItem,
   IconButton,
   Chip,
-  InputAdornment
+  InputAdornment,
+  CircularProgress,
+  Alert
 } from '@mui/material';
 
 import AddIcon from '@mui/icons-material/Add';
 import SearchIcon from '@mui/icons-material/Search';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
+
+import {
+  collection,
+  onSnapshot,
+  doc,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  serverTimestamp
+} from 'firebase/firestore';
+
+import { db } from '../../firebase';
 
 const emptyLine = {
   lineId: '',
@@ -38,57 +53,98 @@ const emptyLine = {
 };
 
 const Lines = () => {
-  const [lines, setLines] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('linesafe_lines')) || [];
-    } catch {
-      return [];
-    }
-  });
+  const [lines, setLines] = useState([]);
+  const [teams, setTeams] = useState([]);
 
-  const [teams, setTeams] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('linesafe_teams')) || [];
-    } catch {
-      return [];
-    }
-  });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
-  const [line, setLine] = useState(emptyLine);
+  const [line, setLine] = useState({ ...emptyLine });
   const [editingId, setEditingId] = useState(null);
+
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
+
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
 
+  // Listen to Firestore lines and teams.
   useEffect(() => {
-    localStorage.setItem('linesafe_lines', JSON.stringify(lines));
-  }, [lines]);
+    let linesLoaded = false;
+    let teamsLoaded = false;
 
-  const refreshTeams = () => {
-    try {
-      setTeams(JSON.parse(localStorage.getItem('linesafe_teams')) || []);
-    } catch {
-      setTeams([]);
-    }
-  };
+    const updateLoading = () => {
+      if (linesLoaded && teamsLoaded) {
+        setLoading(false);
+      }
+    };
+
+    const unsubscribeLines = onSnapshot(
+      collection(db, 'lines'),
+      snapshot => {
+        const list = snapshot.docs.map(item => ({
+          ...item.data(),
+          id: item.id
+        }));
+
+        setLines(list);
+        linesLoaded = true;
+        updateLoading();
+      },
+      err => {
+        console.error('Line loading error:', err);
+        setError(`Unable to load lines: ${err.message}`);
+        setLoading(false);
+      }
+    );
+
+    const unsubscribeTeams = onSnapshot(
+      collection(db, 'teams'),
+      snapshot => {
+        const list = snapshot.docs.map(item => ({
+          ...item.data(),
+          id: item.id
+        }));
+
+        setTeams(list);
+        teamsLoaded = true;
+        updateLoading();
+      },
+      err => {
+        console.error('Team loading error:', err);
+        setError(`Unable to load teams: ${err.message}`);
+        setLoading(false);
+      }
+    );
+
+    return () => {
+      unsubscribeLines();
+      unsubscribeTeams();
+    };
+  }, []);
 
   const handleAdd = () => {
-    refreshTeams();
-    setLine(emptyLine);
+    setLine({ ...emptyLine });
     setEditingId(null);
     setError('');
+    setSuccess('');
     setOpen(true);
   };
 
-  const handleEdit = (item) => {
-    refreshTeams();
-    setLine({ ...item });
+  const handleEdit = item => {
+    setLine({
+      ...emptyLine,
+      ...item,
+      teamId: item.teamId || ''
+    });
+
     setEditingId(item.id);
     setError('');
+    setSuccess('');
     setOpen(true);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (
       !line.lineId.trim() ||
       !line.lineName.trim() ||
@@ -101,15 +157,18 @@ const Lines = () => {
       return;
     }
 
-    if (line.startLocation.trim().toLowerCase() ===
-        line.endLocation.trim().toLowerCase()) {
+    if (
+      line.startLocation.trim().toLowerCase() ===
+      line.endLocation.trim().toLowerCase()
+    ) {
       setError('Start and end locations must be different.');
       return;
     }
 
     const duplicate = lines.some(
       item =>
-        item.lineId.toLowerCase() === line.lineId.trim().toLowerCase() &&
+        item.lineId?.toLowerCase() ===
+          line.lineId.trim().toLowerCase() &&
         item.id !== editingId
     );
 
@@ -118,54 +177,113 @@ const Lines = () => {
       return;
     }
 
-    const updatedLine = {
-      ...line,
-      lineId: line.lineId.trim(),
-      lineName: line.lineName.trim(),
-      startLocation: line.startLocation.trim(),
-      endLocation: line.endLocation.trim(),
-      id: editingId || Date.now()
-    };
+    const selectedTeam = teams.find(
+      item => item.id === line.teamId && item.status === 'Active'
+    );
 
-    if (editingId) {
-      setLines(previous =>
-        previous.map(item =>
-          item.id === editingId ? updatedLine : item
-        )
-      );
-    } else {
-      setLines(previous => [...previous, updatedLine]);
+    if (!selectedTeam) {
+      setError('Please select a valid active team.');
+      return;
     }
 
-    setOpen(false);
-    setLine(emptyLine);
+    setSaving(true);
     setError('');
-  };
+    setSuccess('');
 
-  const handleDelete = (id) => {
-    if (window.confirm('Are you sure you want to delete this transmission line?')) {
-      setLines(previous => previous.filter(item => item.id !== id));
+    try {
+      const lineData = {
+        lineId: line.lineId.trim(),
+        lineName: line.lineName.trim(),
+        voltage: line.voltage,
+        startLocation: line.startLocation.trim(),
+        endLocation: line.endLocation.trim(),
+        teamId: line.teamId,
+        status: line.status,
+        updatedAt: serverTimestamp()
+      };
+
+      if (editingId) {
+        await updateDoc(
+          doc(db, 'lines', editingId),
+          lineData
+        );
+      } else {
+        await addDoc(collection(db, 'lines'), {
+          ...lineData,
+          createdAt: serverTimestamp()
+        });
+      }
+
+      setOpen(false);
+      setLine({ ...emptyLine });
+      setEditingId(null);
+
+      setSuccess(
+        editingId
+          ? 'Transmission line updated successfully.'
+          : 'Transmission line added successfully.'
+      );
+
+    } catch (err) {
+      console.error('Line save error:', err);
+      setError(`Unable to save line: ${err.message}`);
+    } finally {
+      setSaving(false);
     }
   };
 
-  const getTeamName = (id) => {
-    const found = teams.find(item => String(item.id) === String(id));
+  const handleDelete = async id => {
+    if (
+      !window.confirm(
+        'Are you sure you want to delete this transmission line?'
+      )
+    ) {
+      return;
+    }
+
+    setSaving(true);
+    setError('');
+    setSuccess('');
+
+    try {
+      await deleteDoc(doc(db, 'lines', id));
+      setSuccess('Transmission line deleted successfully.');
+    } catch (err) {
+      console.error('Line deletion error:', err);
+      setError(`Unable to delete line: ${err.message}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const getTeamName = id => {
+    const found = teams.find(item => item.id === id);
     return found ? found.teamName : 'Team not found';
   };
 
   const filteredLines = lines.filter(item =>
-    `${item.lineId} ${item.lineName} ${item.voltage} ${item.startLocation} ${item.endLocation} ${getTeamName(item.teamId)}`
+    `${item.lineId || ''} ${item.lineName || ''} ${
+      item.voltage || ''
+    } ${item.startLocation || ''} ${item.endLocation || ''} ${
+      getTeamName(item.teamId)
+    }`
       .toLowerCase()
       .includes(search.toLowerCase())
   );
 
-  const activeCount = lines.filter(item => item.status === 'Active').length;
-  const inactiveCount = lines.filter(item => item.status === 'Inactive').length;
+  const activeCount = lines.filter(
+    item => item.status === 'Active'
+  ).length;
+
+  const inactiveCount = lines.filter(
+    item => item.status === 'Inactive'
+  ).length;
+
   const maintenanceCount = lines.filter(
     item => item.status === 'Under Maintenance'
   ).length;
 
-  const statusColor = (status) => {
+  const statusColor = status => {
     if (status === 'Active') return 'success';
     if (status === 'Under Maintenance') return 'warning';
     return 'default';
@@ -188,6 +306,7 @@ const Lines = () => {
           <Typography variant="h5" fontWeight="700" color="#1E293B">
             Transmission Line Management
           </Typography>
+
           <Typography color="text.secondary" sx={{ mt: 0.5 }}>
             Manage transmission lines, locations and operational status.
           </Typography>
@@ -206,6 +325,26 @@ const Lines = () => {
           Add Transmission Line
         </Button>
       </Box>
+
+      {error && !open && (
+        <Alert
+          severity="error"
+          sx={{ mb: 2 }}
+          onClose={() => setError('')}
+        >
+          {error}
+        </Alert>
+      )}
+
+      {success && (
+        <Alert
+          severity="success"
+          sx={{ mb: 2 }}
+          onClose={() => setSuccess('')}
+        >
+          {success}
+        </Alert>
+      )}
 
       <Box
         sx={{
@@ -237,6 +376,7 @@ const Lines = () => {
             <Typography color="text.secondary" variant="body2">
               {item.label}
             </Typography>
+
             <Typography variant="h4" fontWeight="700" sx={{ mt: 1 }}>
               {item.value}
             </Typography>
@@ -268,74 +408,85 @@ const Lines = () => {
           }}
         />
 
-        <TableContainer>
-          <Table>
-            <TableHead>
-              <TableRow sx={{ bgcolor: '#F8FAFC' }}>
-                <TableCell><b>Line ID</b></TableCell>
-                <TableCell><b>Line Name</b></TableCell>
-                <TableCell><b>Voltage</b></TableCell>
-                <TableCell><b>Start Location</b></TableCell>
-                <TableCell><b>End Location</b></TableCell>
-                <TableCell><b>Assigned Team</b></TableCell>
-                <TableCell><b>Status</b></TableCell>
-                <TableCell align="center"><b>Actions</b></TableCell>
-              </TableRow>
-            </TableHead>
+        {loading ? (
+          <Box sx={{ display: 'flex', justifyContent: 'center', p: 5 }}>
+            <CircularProgress />
+          </Box>
+        ) : (
+          <TableContainer>
+            <Table>
+              <TableHead>
+                <TableRow sx={{ bgcolor: '#F8FAFC' }}>
+                  <TableCell><b>Line ID</b></TableCell>
+                  <TableCell><b>Line Name</b></TableCell>
+                  <TableCell><b>Voltage</b></TableCell>
+                  <TableCell><b>Start Location</b></TableCell>
+                  <TableCell><b>End Location</b></TableCell>
+                  <TableCell><b>Assigned Team</b></TableCell>
+                  <TableCell><b>Status</b></TableCell>
+                  <TableCell align="center"><b>Actions</b></TableCell>
+                </TableRow>
+              </TableHead>
 
-            <TableBody>
-              {filteredLines.length > 0 ? (
-                filteredLines.map(item => (
-                  <TableRow key={item.id} hover>
-                    <TableCell>{item.lineId}</TableCell>
-                    <TableCell>{item.lineName}</TableCell>
-                    <TableCell>{item.voltage}</TableCell>
-                    <TableCell>{item.startLocation}</TableCell>
-                    <TableCell>{item.endLocation}</TableCell>
-                    <TableCell>{getTeamName(item.teamId)}</TableCell>
-                    <TableCell>
-                      <Chip
-                        label={item.status}
-                        size="small"
-                        color={statusColor(item.status)}
-                        variant="outlined"
-                      />
-                    </TableCell>
-                    <TableCell align="center">
-                      <IconButton
-                        color="primary"
-                        onClick={() => handleEdit(item)}
-                        title="Edit line"
-                      >
-                        <EditIcon />
-                      </IconButton>
-                      <IconButton
-                        color="error"
-                        onClick={() => handleDelete(item.id)}
-                        title="Delete line"
-                      >
-                        <DeleteIcon />
-                      </IconButton>
+              <TableBody>
+                {filteredLines.length > 0 ? (
+                  filteredLines.map(item => (
+                    <TableRow key={item.id} hover>
+                      <TableCell>{item.lineId}</TableCell>
+                      <TableCell>{item.lineName}</TableCell>
+                      <TableCell>{item.voltage}</TableCell>
+                      <TableCell>{item.startLocation}</TableCell>
+                      <TableCell>{item.endLocation}</TableCell>
+                      <TableCell>{getTeamName(item.teamId)}</TableCell>
+
+                      <TableCell>
+                        <Chip
+                          label={item.status || 'Active'}
+                          size="small"
+                          color={statusColor(item.status)}
+                          variant="outlined"
+                        />
+                      </TableCell>
+
+                      <TableCell align="center">
+                        <IconButton
+                          color="primary"
+                          onClick={() => handleEdit(item)}
+                          title="Edit line"
+                          disabled={saving}
+                        >
+                          <EditIcon />
+                        </IconButton>
+
+                        <IconButton
+                          color="error"
+                          onClick={() => handleDelete(item.id)}
+                          title="Delete line"
+                          disabled={saving}
+                        >
+                          <DeleteIcon />
+                        </IconButton>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={8} align="center" sx={{ py: 5 }}>
+                      {search
+                        ? 'No matching transmission lines found.'
+                        : 'No transmission lines added yet. Click Add Transmission Line to get started.'}
                     </TableCell>
                   </TableRow>
-                ))
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={8} align="center" sx={{ py: 5 }}>
-                    {search
-                      ? 'No matching transmission lines found.'
-                      : 'No transmission lines added yet. Click Add Transmission Line to get started.'}
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </TableContainer>
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
       </Paper>
 
       <Dialog
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => !saving && setOpen(false)}
         fullWidth
         maxWidth="sm"
       >
@@ -349,7 +500,9 @@ const Lines = () => {
             fullWidth
             margin="normal"
             value={line.lineId}
-            onChange={e => setLine({ ...line, lineId: e.target.value })}
+            onChange={e =>
+              setLine({ ...line, lineId: e.target.value })
+            }
           />
 
           <TextField
@@ -357,7 +510,9 @@ const Lines = () => {
             fullWidth
             margin="normal"
             value={line.lineName}
-            onChange={e => setLine({ ...line, lineName: e.target.value })}
+            onChange={e =>
+              setLine({ ...line, lineName: e.target.value })
+            }
           />
 
           <TextField
@@ -366,7 +521,9 @@ const Lines = () => {
             fullWidth
             margin="normal"
             value={line.voltage}
-            onChange={e => setLine({ ...line, voltage: e.target.value })}
+            onChange={e =>
+              setLine({ ...line, voltage: e.target.value })
+            }
           >
             <MenuItem value="11 kV">11 kV</MenuItem>
             <MenuItem value="33 kV">33 kV</MenuItem>
@@ -382,7 +539,9 @@ const Lines = () => {
             fullWidth
             margin="normal"
             value={line.startLocation}
-            onChange={e => setLine({ ...line, startLocation: e.target.value })}
+            onChange={e =>
+              setLine({ ...line, startLocation: e.target.value })
+            }
           />
 
           <TextField
@@ -390,7 +549,9 @@ const Lines = () => {
             fullWidth
             margin="normal"
             value={line.endLocation}
-            onChange={e => setLine({ ...line, endLocation: e.target.value })}
+            onChange={e =>
+              setLine({ ...line, endLocation: e.target.value })
+            }
           />
 
           <TextField
@@ -399,12 +560,14 @@ const Lines = () => {
             fullWidth
             margin="normal"
             value={line.teamId}
-            onChange={e => setLine({ ...line, teamId: e.target.value })}
+            onChange={e =>
+              setLine({ ...line, teamId: e.target.value })
+            }
           >
             {teams
               .filter(item => item.status === 'Active')
               .map(item => (
-                <MenuItem key={item.id} value={String(item.id)}>
+                <MenuItem key={item.id} value={item.id}>
                   {item.teamName} ({item.teamId})
                 </MenuItem>
               ))}
@@ -416,7 +579,9 @@ const Lines = () => {
             fullWidth
             margin="normal"
             value={line.status}
-            onChange={e => setLine({ ...line, status: e.target.value })}
+            onChange={e =>
+              setLine({ ...line, status: e.target.value })
+            }
           >
             <MenuItem value="Active">Active</MenuItem>
             <MenuItem value="Inactive">Inactive</MenuItem>
@@ -424,22 +589,32 @@ const Lines = () => {
           </TextField>
 
           {error && (
-            <Typography color="error" variant="body2" sx={{ mt: 1 }}>
+            <Alert severity="error" sx={{ mt: 2 }}>
               {error}
-            </Typography>
+            </Alert>
           )}
         </DialogContent>
 
         <DialogActions sx={{ p: 2 }}>
-          <Button color="inherit" onClick={() => setOpen(false)}>
+          <Button
+            color="inherit"
+            onClick={() => setOpen(false)}
+            disabled={saving}
+          >
             Cancel
           </Button>
+
           <Button
             variant="contained"
             onClick={handleSave}
+            disabled={saving}
             sx={{ bgcolor: '#2563EB' }}
           >
-            {editingId ? 'Update Line' : 'Save Line'}
+            {saving
+              ? 'Saving...'
+              : editingId
+                ? 'Update Line'
+                : 'Save Line'}
           </Button>
         </DialogActions>
       </Dialog>

@@ -1,8 +1,18 @@
 
-import React from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import {
+  Link,
+  Outlet,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
+import {
+  collection,
+  doc,
+  onSnapshot,
+} from "firebase/firestore";
 import { signOut } from "firebase/auth";
-import { auth } from "../../firebase";
+import { auth, db } from "../../firebase";
 import lineSafeLogo from "../../assets/linesafe-logo.png";
 
 const menuItems = [
@@ -12,57 +22,91 @@ const menuItems = [
   { name: "Transmission Lines", icon: "⚡", path: "/admin/dashboard/lines" },
   { name: "Inspection Assignments", icon: "📋", path: "/admin/dashboard/assignments" },
   { name: "Inspection Reports", icon: "📄", path: "/admin/dashboard/reports" },
-  { name: "Engineer Management", icon: "🧑‍💻", path: "/admin/dashboard/engineers" },
   { name: "Emergency Management", icon: "🚨", path: "/admin/dashboard/emergency" },
   { name: "Notifications", icon: "🔔", path: "/admin/dashboard/notifications" },
-  { name: "Monitoring & Reports", icon: "📊", path: "/admin/dashboard/monitoring" },
-  { name: "Settings", icon: "⚙", path: "/admin/dashboard/settings" },
-];
-
-const stats = [
-  { title: "Total Workers", value: "48", detail: "Registered workers", icon: "👷" },
-  { title: "Total Teams", value: "12", detail: "Active teams", icon: "👥" },
-  { title: "Transmission Lines", value: "36", detail: "Registered lines", icon: "⚡" },
-  { title: "Pending Assignments", value: "08", detail: "Awaiting completion", icon: "📋" },
-  { title: "Inspection Reports", value: "124", detail: "Reports submitted", icon: "📄" },
-  { title: "Pending Reviews", value: "15", detail: "Awaiting engineer review", icon: "📝" },
-  { title: "High Risk Cases", value: "04", detail: "Require attention", icon: "⚠️" },
-  { title: "Emergency Alerts", value: "02", detail: "Sample SOS alerts", icon: "🚨" },
-];
-
-const activities = [
-  { title: "Inspection report submitted", detail: "Team Alpha · Transmission Line 01", time: "10:30 AM" },
-  { title: "New worker registered", detail: "Worker registration", time: "09:45 AM" },
-  { title: "Inspection assignment created", detail: "Team Bravo · Line 04", time: "09:15 AM" },
-  { title: "Risk report submitted", detail: "Transmission Line 08", time: "Yesterday" },
-];
-
-const lines = [
-  { name: "Transmission Line 01", location: "Zone A", status: "Normal" },
-  { name: "Transmission Line 02", location: "Zone B", status: "Under Inspection" },
-  { name: "Transmission Line 03", location: "Zone C", status: "High Risk" },
-  { name: "Transmission Line 04", location: "Zone D", status: "Normal" },
-];
-
-const risks = [
-  { label: "Low Risk", value: 65, color: "#16A34A" },
-  { label: "Medium Risk", value: 25, color: "#EAB308" },
-  { label: "High Risk", value: 10, color: "#DC2626" },
 ];
 
 function DashboardOverview() {
-  const weeklyActivity = [45, 70, 55, 85, 62, 95, 75];
-  const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const [counts, setCounts] = useState({
+    workers: 0,
+    teams: 0,
+    lines: 0,
+    assignments: 0,
+  });
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const collections = [
+      { name: "workers", key: "workers" },
+      { name: "teams", key: "teams" },
+      { name: "lines", key: "lines" },
+      { name: "assignments", key: "assignments" },
+    ];
+
+    const unsubscribers = collections.map(({ name, key }) =>
+      onSnapshot(
+        collection(db, name),
+        (snapshot) => {
+          setCounts((previous) => ({
+            ...previous,
+            [key]: snapshot.size,
+          }));
+          setError("");
+          setLoading(false);
+        },
+        (err) => {
+          console.error(`Error loading ${name}:`, err);
+          setError(
+            "Unable to load some dashboard data. Check Firebase permissions."
+          );
+          setLoading(false);
+        }
+      )
+    );
+
+    return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
+  }, []);
+
+  const stats = [
+    {
+      title: "Total Workers",
+      value: counts.workers,
+      detail: "Workers registered in database",
+      icon: "👷",
+    },
+    {
+      title: "Total Teams",
+      value: counts.teams,
+      detail: "Teams registered in database",
+      icon: "👥",
+    },
+    {
+      title: "Transmission Lines",
+      value: counts.lines,
+      detail: "Lines registered in database",
+      icon: "⚡",
+    },
+    {
+      title: "Total Assignments",
+      value: counts.assignments,
+      detail: "Assignments stored in database",
+      icon: "📋",
+    },
+  ];
 
   return (
     <>
       <div className="ls-heading">
         <div>
           <h1>Dashboard Overview</h1>
-          <p>Welcome to the LineSafe administration panel.</p>
+          <p>Welcome to the Line Safe administration panel.</p>
         </div>
         <span className="ls-date">Admin Dashboard</span>
       </div>
+
+      {error && <div className="ls-error">{error}</div>}
 
       <div className="ls-stats">
         {stats.map((item) => (
@@ -71,136 +115,106 @@ function DashboardOverview() {
               <span>{item.title}</span>
               <span className="ls-stat-icon">{item.icon}</span>
             </div>
-            <h2>{item.value}</h2>
+            <h2>{loading ? "..." : item.value}</h2>
             <p>{item.detail}</p>
           </div>
         ))}
       </div>
 
-      <div className="ls-charts">
-        <div className="ls-card">
-          <h3>Inspection Activity</h3>
-          <p className="ls-muted">Weekly inspection overview</p>
+      <div className="ls-card ls-database">
+        <h3>Database Connection</h3>
+        <p className="ls-muted">
+          Dashboard data is retrieved directly from Firebase Firestore.
+        </p>
 
-          <div className="ls-bar-chart">
-            {weeklyActivity.map((height, i) => (
-              <div className="ls-bar-column" key={days[i]}>
-                <div
-                  className="ls-bar"
-                  style={{ height: height + "%" }}
-                ></div>
-                <small>{days[i]}</small>
-              </div>
-            ))}
-          </div>
-
-          <p className="ls-chart-note">Illustrative dashboard data</p>
+        <div className="ls-connection">
+          <span className="ls-connection-dot" />
+          {loading ? "Loading database data..." : "Live database updates enabled"}
         </div>
 
-        <div className="ls-card">
-          <h3>Risk Distribution</h3>
-          <p className="ls-muted">Overview of reported risk levels</p>
-
-          {risks.map((risk) => (
-            <div className="ls-risk" key={risk.label}>
-              <div className="ls-risk-label">
-                <span>{risk.label}</span>
-                <strong>{risk.value}%</strong>
-              </div>
-
-              <div className="ls-track">
-                <div
-                  className="ls-progress"
-                  style={{
-                    width: risk.value + "%",
-                    background: risk.color,
-                  }}
-                ></div>
-              </div>
-            </div>
-          ))}
-
-          <p className="ls-chart-note">Illustrative dashboard data</p>
-        </div>
-      </div>
-
-      <div className="ls-bottom">
-        <div className="ls-card">
-          <h3>Recent Activities</h3>
-          <p className="ls-muted">Latest system activities</p>
-
-          {activities.map((activity, i) => (
-            <div className="ls-activity" key={i}>
-              <span className="ls-activity-dot"></span>
-              <div>
-                <strong>{activity.title}</strong>
-                <p>{activity.detail}</p>
-              </div>
-              <small>{activity.time}</small>
-            </div>
-          ))}
-        </div>
-
-        <div className="ls-card">
-          <h3>Transmission Line Status</h3>
-          <p className="ls-muted">Sample line status overview</p>
-
-          {lines.map((line) => (
-            <div className="ls-line" key={line.name}>
-              <div>
-                <strong>{line.name}</strong>
-                <p>{line.location}</p>
-              </div>
-
-              <span
-                className={
-                  "ls-status " +
-                  line.status.toLowerCase().replace(/\s+/g, "-")
-                }
-              >
-                {line.status}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="ls-card ls-alert">
-        <h3>Emergency Alerts</h3>
-        <p className="ls-muted">Sample emergency notifications</p>
-
-        <div className="ls-alert-row">
-          <span>🚨 SOS Alert #001</span>
-          <strong>Requires attention</strong>
-        </div>
-
-        <div className="ls-alert-row">
-          <span>🚨 SOS Alert #002</span>
-          <strong>Requires attention</strong>
-        </div>
+        <p className="ls-muted">
+          Counts update automatically when records are added or removed.
+        </p>
       </div>
     </>
   );
 }
 
-export default function Dashboard({ onLogout }) {
+export default function Dashboard() {
   const location = useLocation();
+  const navigate = useNavigate();
 
-  const handleLogout = async () => {
-    try {
-      await signOut(auth);
-
-      if (onLogout) {
-        onLogout();
-      }
-    } catch (error) {
-      console.error("Logout failed:", error);
-      alert("Unable to log out. Please try again.");
-    }
-  };
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [adminDetails, setAdminDetails] = useState({});
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const isOverview =
     location.pathname.replace(/\/$/, "") === "/admin/dashboard";
+
+  const currentUser = auth.currentUser;
+
+  useEffect(() => {
+    if (!currentUser) return;
+
+    const adminRef = doc(db, "admins", currentUser.uid);
+
+    const unsubscribe = onSnapshot(
+      adminRef,
+      (snapshot) => {
+        setAdminDetails(snapshot.exists() ? snapshot.data() : {});
+      },
+      (error) => {
+        console.error("Unable to load admin profile:", error);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [currentUser]);
+
+  useEffect(() => {
+    const closeDropdown = (event) => {
+      if (!event.target.closest(".ls-admin-wrapper")) {
+        setAdminOpen(false);
+      }
+    };
+
+    document.addEventListener("click", closeDropdown);
+
+    return () => {
+      document.removeEventListener("click", closeDropdown);
+    };
+  }, []);
+
+  const adminName =
+    adminDetails.name ||
+    adminDetails.fullName ||
+    currentUser?.displayName ||
+    "Admin";
+
+  const adminEmail =
+    adminDetails.email ||
+    currentUser?.email ||
+    "No email available";
+
+  const handleLogout = async () => {
+    if (loggingOut) return;
+
+    const confirmed = window.confirm(
+      "Are you sure you want to logout?"
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setLoggingOut(true);
+      await signOut(auth);
+      navigate("/admin/login", { replace: true });
+    } catch (error) {
+      console.error("Logout error:", error);
+      window.alert("Unable to logout. Please try again.");
+      setLoggingOut(false);
+    }
+  };
 
   return (
     <div className="ls-layout">
@@ -238,12 +252,6 @@ export default function Dashboard({ onLogout }) {
           padding: 4px 10px 27px;
           border-bottom: 1px solid #33466B;
           margin-bottom: 23px;
-        }
-
-        .ls-logo {
-          width: 42px;
-          height: 42px;
-          flex-shrink: 0;
         }
 
         .ls-logo-image {
@@ -286,6 +294,7 @@ export default function Dashboard({ onLogout }) {
           align-items: center;
           gap: 11px;
           font-size: 13px;
+          line-height: 1.4;
         }
 
         .ls-menu a:hover,
@@ -296,6 +305,7 @@ export default function Dashboard({ onLogout }) {
 
         .ls-menu-icon {
           width: 20px;
+          flex-shrink: 0;
           text-align: center;
         }
 
@@ -311,309 +321,275 @@ export default function Dashboard({ onLogout }) {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          padding: 15px 28px;
+          padding: 10px 30px;
           gap: 15px;
+          position: relative;
+          z-index: 20;
         }
 
-        .ls-header h2 {
-          margin: 0;
-          font-size: 18px;
+        .ls-header strong {
+          font-size: 15px;
         }
 
-        .ls-header span {
-          color: #64748B;
+        .ls-admin-wrapper {
+          position: relative;
+        }
+
+        .ls-admin-button {
+          border: 1px solid transparent;
+          background: white;
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 7px 10px;
+          border-radius: 8px;
+          cursor: pointer;
+          color: #263445;
           font-size: 13px;
+          max-width: 260px;
         }
 
-        .ls-logout {
-          border: 0;
-          border-radius: 6px;
-          background: #DC2626;
-          color: white;
-          padding: 10px 18px;
+        .ls-admin-button:hover {
+          background: #F1F5F9;
+          border-color: #E2E8F0;
+        }
+
+        .ls-avatar {
+          background: #DBEAFE;
+          color: #1D4ED8;
+          width: 36px;
+          height: 36px;
+          border-radius: 50%;
+          display: grid;
+          place-items: center;
+          font-weight: bold;
+          flex-shrink: 0;
+        }
+
+        .ls-admin-button-text {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 3px;
+          min-width: 0;
+        }
+
+        .ls-admin-button-text strong {
+          font-size: 13px;
+          max-width: 145px;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .ls-admin-button-text small {
+          font-size: 11px;
+          color: #64748B;
+        }
+
+        .ls-admin-arrow {
+          color: #64748B;
+          font-size: 12px;
+        }
+
+        .ls-admin-dropdown {
+          position: absolute;
+          right: 0;
+          top: calc(100% + 12px);
+          width: 270px;
+          background: white;
+          border: 1px solid #E2E8F0;
+          border-radius: 10px;
+          box-shadow: 0 12px 35px rgba(15, 23, 42, 0.15);
+          padding: 10px;
+          z-index: 100;
+        }
+
+        .ls-dropdown-profile {
+          padding: 12px;
+          border-bottom: 1px solid #E2E8F0;
+          margin-bottom: 7px;
+          min-width: 0;
+        }
+
+        .ls-dropdown-profile strong {
+          display: block;
+          font-size: 14px;
+          margin-bottom: 5px;
+          overflow-wrap: anywhere;
+        }
+
+        .ls-dropdown-profile small {
+          display: block;
+          font-size: 12px;
+          color: #64748B;
+          overflow-wrap: anywhere;
+          line-height: 1.5;
+        }
+
+        .ls-dropdown-link,
+        .ls-dropdown-logout {
+          display: flex;
+          width: 100%;
+          align-items: center;
+          gap: 11px;
+          padding: 11px 12px;
+          border: none;
+          border-radius: 7px;
+          background: white;
+          text-decoration: none;
+          color: #334155;
+          font-size: 13px;
+          text-align: left;
           cursor: pointer;
         }
 
-        .ls-logout:hover {
-          background: #B91C1C;
+        .ls-dropdown-link:hover {
+          background: #EFF6FF;
+          color: #1D4ED8;
+        }
+
+        .ls-dropdown-logout {
+          color: #DC2626;
+        }
+
+        .ls-dropdown-logout:hover {
+          background: #FEF2F2;
         }
 
         .ls-content {
-          padding: 28px;
-          max-width: 1600px;
-          margin: auto;
+          padding: 27px 30px;
         }
 
         .ls-heading {
           display: flex;
-          justify-content: space-between;
           align-items: center;
+          justify-content: space-between;
           gap: 15px;
-          margin-bottom: 24px;
+          margin-bottom: 23px;
         }
 
         .ls-heading h1 {
+          font-size: 25px;
           margin: 0 0 7px;
-          font-size: 27px;
         }
 
         .ls-heading p,
         .ls-muted {
           color: #64748B;
-          margin: 0;
           font-size: 13px;
+          margin: 0;
+          line-height: 1.5;
         }
 
         .ls-date {
+          background: #EFF6FF;
           color: #2563EB;
-          font-size: 13px;
-          font-weight: bold;
+          border-radius: 5px;
+          padding: 9px 13px;
+          font-size: 12px;
+          white-space: nowrap;
         }
 
         .ls-stats {
           display: grid;
           grid-template-columns: repeat(4, minmax(0, 1fr));
-          gap: 17px;
-          margin-bottom: 20px;
+          gap: 16px;
         }
 
         .ls-card {
           background: white;
           border: 1px solid #E2E8F0;
-          border-radius: 10px;
-          padding: 20px;
-          box-shadow: 0 2px 8px rgba(15, 23, 42, .035);
+          border-radius: 8px;
+          padding: 19px;
+          margin-bottom: 18px;
           min-width: 0;
         }
 
         .ls-stat-top {
           display: flex;
           justify-content: space-between;
+          align-items: center;
           gap: 8px;
           color: #64748B;
           font-size: 12px;
         }
 
         .ls-stat-icon {
-          font-size: 21px;
+          background: #EFF6FF;
+          padding: 8px;
+          border-radius: 6px;
+          font-size: 17px;
+          flex-shrink: 0;
         }
 
         .ls-stat h2 {
-          margin: 15px 0 5px;
           font-size: 28px;
-          color: #1E293B;
+          margin: 14px 0 5px;
         }
 
         .ls-stat p {
-          margin: 0;
-          color: #94A3B8;
+          color: #64748B;
           font-size: 11px;
+          margin: 0;
+          line-height: 1.5;
         }
 
-        .ls-charts,
-        .ls-bottom {
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 20px;
-          margin-bottom: 20px;
+        .ls-database {
+          margin-top: 22px;
         }
 
-        .ls-card h3 {
+        .ls-database h3 {
           margin: 0 0 8px;
           font-size: 16px;
         }
 
-        .ls-bar-chart {
-          height: 190px;
+        .ls-connection {
           display: flex;
-          align-items: flex-end;
-          justify-content: space-around;
-          gap: 12px;
-          padding: 20px 5px 5px;
-          margin-top: 10px;
-          border-bottom: 1px solid #E2E8F0;
-        }
-
-        .ls-bar-column {
-          height: 100%;
-          flex: 1;
-          display: flex;
-          flex-direction: column;
           align-items: center;
-          justify-content: flex-end;
-          gap: 8px;
+          gap: 9px;
+          margin: 20px 0 12px;
+          font-size: 13px;
+          color: #15803D;
         }
 
-        .ls-bar {
-          width: 65%;
-          min-height: 4px;
-          background: #2563EB;
-          border-radius: 5px 5px 0 0;
-        }
-
-        .ls-bar-column small {
-          color: #64748B;
-          font-size: 10px;
-        }
-
-        .ls-chart-note {
-          color: #94A3B8;
-          font-size: 10px;
-          margin-top: 15px;
-        }
-
-        .ls-risk {
-          margin-top: 22px;
-        }
-
-        .ls-risk-label {
-          display: flex;
-          justify-content: space-between;
-          font-size: 12px;
-          margin-bottom: 8px;
-        }
-
-        .ls-track {
-          height: 9px;
-          background: #E2E8F0;
-          border-radius: 10px;
-          overflow: hidden;
-        }
-
-        .ls-progress {
-          height: 100%;
-          border-radius: 10px;
-        }
-
-        .ls-activity {
-          display: flex;
-          align-items: flex-start;
-          gap: 12px;
-          padding: 16px 0;
-          border-bottom: 1px solid #F1F5F9;
-        }
-
-        .ls-activity:last-child {
-          border-bottom: none;
-        }
-
-        .ls-activity-dot {
+        .ls-connection-dot {
           width: 9px;
           height: 9px;
-          margin-top: 5px;
           border-radius: 50%;
-          background: #2563EB;
+          background: #16A34A;
           flex-shrink: 0;
         }
 
-        .ls-activity strong,
-        .ls-line strong {
-          font-size: 12px;
-        }
-
-        .ls-activity p,
-        .ls-line p {
-          margin: 5px 0 0;
-          color: #94A3B8;
-          font-size: 11px;
-        }
-
-        .ls-activity small {
-          margin-left: auto;
-          color: #94A3B8;
-          font-size: 10px;
-          white-space: nowrap;
-        }
-
-        .ls-line {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 10px;
-          padding: 15px 0;
-          border-bottom: 1px solid #F1F5F9;
-        }
-
-        .ls-line:last-child {
-          border-bottom: none;
-        }
-
-        .ls-status {
-          padding: 6px 9px;
-          border-radius: 20px;
-          font-size: 10px;
-          white-space: nowrap;
-        }
-
-        .ls-status.normal {
-          color: #15803D;
-          background: #DCFCE7;
-        }
-
-        .ls-status.under-inspection {
-          color: #A16207;
-          background: #FEF9C3;
-        }
-
-        .ls-status.high-risk {
-          color: #B91C1C;
+        .ls-error {
           background: #FEE2E2;
+          color: #B91C1C;
+          border: 1px solid #FECACA;
+          padding: 12px;
+          border-radius: 6px;
+          margin-bottom: 16px;
+          font-size: 13px;
         }
 
-        .ls-alert {
-          margin-bottom: 20px;
-        }
+        @media (max-width: 1050px) {
+          .ls-sidebar {
+            width: 220px;
+          }
 
-        .ls-alert-row {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 12px;
-          padding: 15px 0;
-          border-bottom: 1px solid #F1F5F9;
-          font-size: 12px;
-        }
-
-        .ls-alert-row:last-child {
-          border-bottom: none;
-        }
-
-        .ls-alert-row strong {
-          color: #DC2626;
-          font-size: 11px;
-        }
-
-        @media (max-width: 1100px) {
           .ls-stats {
             grid-template-columns: repeat(2, minmax(0, 1fr));
           }
         }
 
-        @media (max-width: 800px) {
-          .ls-sidebar {
-            width: 210px;
-          }
-
-          .ls-content {
-            padding: 20px;
-          }
-
-          .ls-charts,
-          .ls-bottom {
-            grid-template-columns: 1fr;
-          }
-        }
-
-        @media (max-width: 600px) {
+        @media (max-width: 700px) {
           .ls-layout {
-            flex-direction: column;
+            display: block;
           }
 
           .ls-sidebar {
             width: 100%;
             height: auto;
             min-height: auto;
-            position: relative;
           }
 
           .ls-menu {
@@ -622,11 +598,19 @@ export default function Dashboard({ onLogout }) {
           }
 
           .ls-header {
-            padding: 15px;
+            padding: 10px 15px;
+          }
+
+          .ls-header strong {
+            font-size: 12px;
+          }
+
+          .ls-admin-button-text {
+            display: none;
           }
 
           .ls-content {
-            padding: 15px;
+            padding: 18px 14px;
           }
 
           .ls-heading {
@@ -634,39 +618,7 @@ export default function Dashboard({ onLogout }) {
             flex-direction: column;
           }
 
-          .ls-heading h1 {
-            font-size: 23px;
-          }
-
           .ls-stats {
-            grid-template-columns: 1fr 1fr;
-            gap: 10px;
-          }
-
-          .ls-card {
-            padding: 15px;
-          }
-
-          .ls-stat h2 {
-            font-size: 24px;
-          }
-
-          .ls-stat-top {
-            font-size: 11px;
-          }
-
-          .ls-alert-row {
-            align-items: flex-start;
-            flex-direction: column;
-          }
-        }
-
-        @media (max-width: 380px) {
-          .ls-stats {
-            grid-template-columns: 1fr;
-          }
-
-          .ls-menu {
             grid-template-columns: 1fr;
           }
         }
@@ -674,17 +626,15 @@ export default function Dashboard({ onLogout }) {
 
       <aside className="ls-sidebar">
         <div className="ls-brand">
-          <div className="ls-logo">
-            <img
-              src={lineSafeLogo}
-              alt="LineSafe Logo"
-              className="ls-logo-image"
-            />
-          </div>
+          <img
+            src={lineSafeLogo}
+            alt="LineSafe"
+            className="ls-logo-image"
+          />
 
           <div>
-            <h2>LineSafe</h2>
-            <small>Admin Control Panel</small>
+            <h2>Line Safe</h2>
+            <small>Safety Management System</small>
           </div>
         </div>
 
@@ -692,28 +642,79 @@ export default function Dashboard({ onLogout }) {
 
         <nav className="ls-menu">
           {menuItems.map((item) => (
-            <NavLink
+            <Link
               key={item.path}
               to={item.path}
-              end={item.path === "/admin/dashboard"}
+              className={
+                location.pathname.replace(/\/$/, "") === item.path
+                  ? "active"
+                  : ""
+              }
             >
               <span className="ls-menu-icon">{item.icon}</span>
-              <span>{item.name}</span>
-            </NavLink>
+              {item.name}
+            </Link>
           ))}
         </nav>
       </aside>
 
       <main className="ls-main">
         <header className="ls-header">
-          <div>
-            <h2>LineSafe Administration</h2>
-            <span>Worker and transmission line management</span>
-          </div>
+          <strong>Line Safe / Administration</strong>
 
-          <button className="ls-logout" onClick={handleLogout}>
-            Logout
-          </button>
+          <div className="ls-admin-wrapper">
+            <button
+              type="button"
+              className="ls-admin-button"
+              onClick={() => setAdminOpen((previous) => !previous)}
+              aria-expanded={adminOpen}
+            >
+              <span className="ls-avatar">
+                {adminName.charAt(0).toUpperCase()}
+              </span>
+
+              <span className="ls-admin-button-text">
+                <strong>{adminName}</strong>
+                <small>Admin Profile</small>
+              </span>
+
+              <span className="ls-admin-arrow">
+                {adminOpen ? "▲" : "▼"}
+              </span>
+            </button>
+
+            {adminOpen && (
+              <div className="ls-admin-dropdown">
+                <div className="ls-dropdown-profile">
+                  <strong>{adminName}</strong>
+                  <small>{adminEmail}</small>
+
+                  {adminDetails.phone && (
+                    <small>{adminDetails.phone}</small>
+                  )}
+                </div>
+
+                <Link
+                  to="/admin/dashboard/settings"
+                  className="ls-dropdown-link"
+                  onClick={() => setAdminOpen(false)}
+                >
+                  <span>⚙</span>
+                  Settings
+                </Link>
+
+                <button
+                  type="button"
+                  className="ls-dropdown-logout"
+                  onClick={handleLogout}
+                  disabled={loggingOut}
+                >
+                  <span>↪</span>
+                  {loggingOut ? "Logging out..." : "Logout"}
+                </button>
+              </div>
+            )}
+          </div>
         </header>
 
         <section className="ls-content">

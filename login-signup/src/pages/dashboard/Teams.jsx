@@ -22,7 +22,9 @@ import {
   Chip,
   InputAdornment,
   CircularProgress,
-  Alert
+  Alert,
+  Checkbox,
+  ListItemText
 } from '@mui/material';
 
 import AddIcon from '@mui/icons-material/Add';
@@ -54,7 +56,6 @@ const emptyTeam = {
 const Teams = () => {
   const [teams, setTeams] = useState([]);
   const [workers, setWorkers] = useState([]);
-
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -67,7 +68,6 @@ const Teams = () => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  // Listen to Firestore teams and workers.
   useEffect(() => {
     let teamsLoaded = false;
     let workersLoaded = false;
@@ -81,11 +81,12 @@ const Teams = () => {
     const unsubscribeTeams = onSnapshot(
       collection(db, 'teams'),
       snapshot => {
-        const list = snapshot.docs.map(item => ({
-  ...item.data(),
-  id: item.id
-}));
-        setTeams(list);
+        setTeams(
+          snapshot.docs.map(item => ({
+            ...item.data(),
+            id: item.id
+          }))
+        );
         teamsLoaded = true;
         updateLoading();
       },
@@ -99,11 +100,12 @@ const Teams = () => {
     const unsubscribeWorkers = onSnapshot(
       collection(db, 'workers'),
       snapshot => {
-        const list = snapshot.docs.map(item => ({
-  ...item.data(),
-  id: item.id
-}));
-        setWorkers(list);
+        setWorkers(
+          snapshot.docs.map(item => ({
+            ...item.data(),
+            id: item.id
+          }))
+        );
         workersLoaded = true;
         updateLoading();
       },
@@ -125,9 +127,8 @@ const Teams = () => {
   );
 
   const getWorkerName = id => {
-    const found = workers.find(item => item.id === id);
-
-    return found ? found.name : 'Worker not found';
+    const worker = workers.find(item => item.id === id);
+    return worker ? worker.name : 'Worker not found';
   };
 
   const handleAdd = () => {
@@ -151,6 +152,15 @@ const Teams = () => {
     setError('');
     setSuccess('');
     setOpen(true);
+  };
+
+  const handleWorkerSelection = (workerId, checked) => {
+    setTeam(previous => ({
+      ...previous,
+      workerIds: checked
+        ? [...new Set([...previous.workerIds, workerId])]
+        : previous.workerIds.filter(id => id !== workerId)
+    }));
   };
 
   const handleSave = async () => {
@@ -193,12 +203,16 @@ const Teams = () => {
       ])
     ];
 
+    // Check that selected workers exist in Firestore.
+    // Previously assigned inactive workers are allowed.
     const invalidWorker = selectedWorkerIds.some(
-      id => !activeWorkers.some(worker => worker.id === id)
+      id => !workers.some(worker => worker.id === id)
     );
 
     if (invalidWorker) {
-      setError('One or more selected workers are unavailable.');
+      setError(
+        'A selected worker could not be found in the workers collection. Please check the worker records.'
+      );
       return;
     }
 
@@ -226,7 +240,6 @@ const Teams = () => {
         updatedTeam.createdAt = serverTimestamp();
       }
 
-      // Save the team.
       batch.set(teamRef, updatedTeam, { merge: true });
 
       // Remove selected workers from their previous teams.
@@ -237,54 +250,40 @@ const Teams = () => {
           existingTeam.workerIds || []
         ).filter(id => !selectedWorkerIds.includes(id));
 
-        const removedAny =
+        if (
           remainingWorkers.length !==
-          (existingTeam.workerIds || []).length;
-
-        if (removedAny) {
-          const previousTeamRef = doc(
-            db,
-            'teams',
-            existingTeam.id
+          (existingTeam.workerIds || []).length
+        ) {
+          batch.update(
+            doc(db, 'teams', existingTeam.id),
+            {
+              workerIds: remainingWorkers,
+              leaderId:
+                selectedWorkerIds.includes(existingTeam.leaderId)
+                  ? ''
+                  : existingTeam.leaderId,
+              updatedAt: serverTimestamp()
+            }
           );
-
-          batch.update(previousTeamRef, {
-            workerIds: remainingWorkers,
-            leaderId:
-              selectedWorkerIds.includes(existingTeam.leaderId)
-                ? ''
-                : existingTeam.leaderId,
-            updatedAt: serverTimestamp()
-          });
         }
       });
 
-      // Determine the final team for each worker.
+      // Calculate final worker assignments.
       const finalTeams = teams
         .filter(item => item.id !== teamRef.id)
-        .map(item => {
-          if (
-            (item.workerIds || []).some(
-              id => selectedWorkerIds.includes(id)
-            )
-          ) {
-            return {
-              ...item,
-              workerIds: (item.workerIds || []).filter(
-                id => !selectedWorkerIds.includes(id)
-              )
-            };
-          }
-
-          return item;
-        });
+        .map(item => ({
+          ...item,
+          workerIds: (item.workerIds || []).filter(
+            id => !selectedWorkerIds.includes(id)
+          )
+        }));
 
       finalTeams.push({
         id: teamRef.id,
         ...updatedTeam
       });
 
-      // Synchronize worker profile team names.
+      // Synchronize worker documents.
       workers.forEach(worker => {
         const assignedTeam = finalTeams.find(
           item => (item.workerIds || []).includes(worker.id)
@@ -295,10 +294,13 @@ const Teams = () => {
           : '';
 
         if ((worker.team || '') !== newTeamName) {
-          batch.update(doc(db, 'workers', worker.id), {
-            team: newTeamName,
-            updatedAt: serverTimestamp()
-          });
+          batch.update(
+            doc(db, 'workers', worker.id),
+            {
+              team: newTeamName,
+              updatedAt: serverTimestamp()
+            }
+          );
         }
       });
 
@@ -316,7 +318,6 @@ const Teams = () => {
 
     } catch (err) {
       console.error('Team save error:', err);
-
       setError(
         `Unable to save team: ${err.message || 'Unknown error'}`
       );
@@ -343,7 +344,6 @@ const Teams = () => {
     setSuccess('');
 
     try {
-      // Do not delete teams that are still referenced.
       const linesQuery = query(
         collection(db, 'lines'),
         where('teamId', '==', id)
@@ -374,7 +374,6 @@ const Teams = () => {
 
       batch.delete(doc(db, 'teams', id));
 
-      // Clear worker team names, unless they belong to another team.
       (selectedTeam.workerIds || []).forEach(workerId => {
         const worker = workers.find(
           item => item.id === workerId
@@ -393,20 +392,21 @@ const Teams = () => {
           : '';
 
         if ((worker.team || '') !== newTeamName) {
-          batch.update(doc(db, 'workers', workerId), {
-            team: newTeamName,
-            updatedAt: serverTimestamp()
-          });
+          batch.update(
+            doc(db, 'workers', workerId),
+            {
+              team: newTeamName,
+              updatedAt: serverTimestamp()
+            }
+          );
         }
       });
 
       await batch.commit();
-
       setSuccess('Team deleted successfully.');
 
     } catch (err) {
       console.error('Team deletion error:', err);
-
       setError(
         `Unable to delete team: ${err.message || 'Unknown error'}`
       );
@@ -446,7 +446,6 @@ const Teams = () => {
           <Typography variant="h5" fontWeight="700" color="#1E293B">
             Team Management
           </Typography>
-
           <Typography color="text.secondary" sx={{ mt: 0.5 }}>
             Create teams and manage worker assignments.
           </Typography>
@@ -514,7 +513,6 @@ const Teams = () => {
             <Typography color="text.secondary" variant="body2">
               {item.label}
             </Typography>
-
             <Typography variant="h4" fontWeight="700" sx={{ mt: 1 }}>
               {item.value}
             </Typography>
@@ -569,17 +567,13 @@ const Teams = () => {
                   filteredTeams.map(item => (
                     <TableRow key={item.id} hover>
                       <TableCell>{item.teamId}</TableCell>
-
                       <TableCell>{item.teamName}</TableCell>
-
                       <TableCell>
                         {getWorkerName(item.leaderId)}
                       </TableCell>
-
                       <TableCell>
                         {(item.workerIds || []).length}
                       </TableCell>
-
                       <TableCell>
                         <Chip
                           label={item.status || 'Active'}
@@ -592,7 +586,6 @@ const Teams = () => {
                           variant="outlined"
                         />
                       </TableCell>
-
                       <TableCell align="center">
                         <IconButton
                           color="primary"
@@ -680,40 +673,69 @@ const Teams = () => {
             ))}
           </TextField>
 
-          <TextField
-            select
-            label="Assign Workers"
-            fullWidth
-            margin="normal"
-            SelectProps={{
-              multiple: true,
-              renderValue: selected =>
-                selected
-                  .map(id => getWorkerName(id))
-                  .join(', ')
-            }}
-            value={team.workerIds}
-            onChange={e =>
-              setTeam({
-                ...team,
-                workerIds: e.target.value
-              })
-            }
-          >
-            {activeWorkers.map(item => (
-              <MenuItem key={item.id} value={item.id}>
-                {item.name} ({item.employeeId || 'No Employee ID'})
-              </MenuItem>
-            ))}
-          </TextField>
+          <Box sx={{ mt: 2 }}>
+            <Typography fontWeight={600} sx={{ mb: 1 }}>
+              Assign Workers
+            </Typography>
 
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            sx={{ display: 'block', mt: 0.5 }}
-          >
-            The team leader will automatically be included in the assigned workers.
-          </Typography>
+            <Paper
+              variant="outlined"
+              sx={{
+                maxHeight: 240,
+                overflowY: 'auto',
+                p: 1
+              }}
+            >
+              {activeWorkers.length > 0 ? (
+                activeWorkers.map(item => (
+                  <Box
+                    key={item.id}
+                    sx={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      borderBottom: '1px solid #eee'
+                    }}
+                  >
+                    <Checkbox
+                      checked={team.workerIds.includes(item.id)}
+                      onChange={e =>
+                        handleWorkerSelection(
+                          item.id,
+                          e.target.checked
+                        )
+                      }
+                      disabled={saving}
+                    />
+
+                    <ListItemText
+                      primary={item.name}
+                      secondary={item.employeeId || 'No Employee ID'}
+                    />
+                  </Box>
+                ))
+              ) : (
+                <Typography color="text.secondary" sx={{ p: 2 }}>
+                  No active workers available.
+                </Typography>
+              )}
+            </Paper>
+
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ display: 'block', mt: 1 }}
+            >
+              Selected workers: {team.workerIds.length}
+            </Typography>
+
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ display: 'block' }}
+            >
+              The team leader will automatically be included when saving.
+            </Typography>
+          </Box>
 
           <TextField
             select

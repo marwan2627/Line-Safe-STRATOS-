@@ -1,3 +1,4 @@
+
 import { jsPDF } from "jspdf";
 import React, { useEffect, useRef, useState } from "react";
 import linesafeLogo from "../Components/Assets/linesafe-logo.png";
@@ -10,13 +11,391 @@ import {
   signOut
 } from "firebase/auth";
 
-import { doc, onSnapshot, updateDoc } from "firebase/firestore";
-import { auth, db } from "../firebase";
+import {
+  doc,
+  onSnapshot,
+  updateDoc,
+  addDoc,
+  collection,
+  serverTimestamp
+} from "firebase/firestore";
+
+import {
+  ref,
+  uploadBytes,
+  getDownloadURL
+} from "firebase/storage";
+
+import { auth, db, storage } from "../firebase";
+
+// =====================================================
+// INSPECTION REPORTS PAGE
+// =====================================================
+
+function WorkerInspectionReports({ photos = [] }) {
+  const [form, setForm] = useState({
+    reportId: "",
+    assignmentId: "",
+    lineId: "",
+    inspectionDate: new Date().toISOString().slice(0, 10),
+    findings: "",
+    faults: "",
+    riskLevel: "Low",
+    recommendedActions: ""
+  });
+
+  const [selectedPhotos, setSelectedPhotos] = useState([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  const updateField = (event) => {
+    const { name, value } = event.target;
+    setForm((previous) => ({
+      ...previous,
+      [name]: value
+    }));
+  };
+
+  const togglePhoto = (photoId) => {
+    setSelectedPhotos((previous) =>
+      previous.includes(photoId)
+        ? previous.filter((id) => id !== photoId)
+        : [...previous, photoId]
+    );
+  };
+
+  const uploadPhoto = async (photo, reportId, index) => {
+    if (!photo.image) {
+      throw new Error("A selected photo does not contain image data.");
+    }
+
+    const response = await fetch(photo.image);
+    const blob = await response.blob();
+
+    const photoReference = ref(
+      storage,
+      `inspectionReports/${reportId}/photo-${index + 1}.jpg`
+    );
+
+    await uploadBytes(photoReference, blob, {
+      contentType: "image/jpeg"
+    });
+
+    return getDownloadURL(photoReference);
+  };
+
+  const submitReport = async (event) => {
+    event.preventDefault();
+
+    setError("");
+    setMessage("");
+
+    const worker = auth.currentUser;
+
+    if (!worker) {
+      setError("Please log in again before submitting a report.");
+      return;
+    }
+
+    if (!form.findings.trim()) {
+      setError("Please enter the inspection findings.");
+      return;
+    }
+
+    setSubmitting(true);
+
+    try {
+      const reportReference = await addDoc(
+        collection(db, "inspectionReports"),
+        {
+          reportId: form.reportId.trim() || `RPT-${Date.now()}`,
+          assignmentId: form.assignmentId.trim(),
+          lineId: form.lineId.trim(),
+          inspectionDate: form.inspectionDate,
+          findings: form.findings.trim(),
+          faults: form.faults.trim(),
+          riskLevel: form.riskLevel,
+          recommendedActions: form.recommendedActions.trim(),
+          status: "Pending",
+          workerId: worker.uid,
+          workerName: worker.displayName || worker.email || "Worker",
+          workerEmail: worker.email || "",
+          photoUrls: [],
+          photoCount: 0,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        }
+      );
+
+      const selectedRecords = photos.filter((photo) =>
+        selectedPhotos.includes(photo.id)
+      );
+
+      const photoUrls = [];
+
+      for (let index = 0; index < selectedRecords.length; index++) {
+        const url = await uploadPhoto(
+          selectedRecords[index],
+          reportReference.id,
+          index
+        );
+
+        photoUrls.push(url);
+      }
+
+      await updateDoc(reportReference, {
+        photoUrls,
+        photoCount: photoUrls.length
+      });
+
+      setForm({
+        reportId: "",
+        assignmentId: "",
+        lineId: "",
+        inspectionDate: new Date().toISOString().slice(0, 10),
+        findings: "",
+        faults: "",
+        riskLevel: "Low",
+        recommendedActions: ""
+      });
+
+      setSelectedPhotos([]);
+      setMessage("Inspection report submitted successfully!");
+    } catch (submitError) {
+      console.error("Report submission error:", submitError);
+      setError(
+        submitError.message ||
+        "Unable to submit the report. Please try again."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div style={{ maxWidth: 950, margin: "0 auto" }}>
+      <div className="page-heading">
+        <div>
+          <h1>Inspection Reports</h1>
+          <p>Submit your site inspection report for Admin review.</p>
+        </div>
+      </div>
+
+      <form
+        onSubmit={submitReport}
+        style={{
+          background: "#fff",
+          padding: 24,
+          borderRadius: 14,
+          border: "1px solid #e5eaf2",
+          display: "grid",
+          gap: 16
+        }}
+      >
+        <h2 style={{ margin: 0, color: "#1d2b45" }}>
+          Submit Inspection Report
+        </h2>
+
+        <label>
+          Report ID (optional)
+          <input
+            name="reportId"
+            value={form.reportId}
+            onChange={updateField}
+            placeholder="Automatically generated if blank"
+            style={reportInputStyle}
+          />
+        </label>
+
+        <label>
+          Assignment ID
+          <input
+            name="assignmentId"
+            value={form.assignmentId}
+            onChange={updateField}
+            placeholder="Enter your assignment ID"
+            style={reportInputStyle}
+          />
+        </label>
+
+        <label>
+          Transmission Line ID
+          <input
+            name="lineId"
+            value={form.lineId}
+            onChange={updateField}
+            placeholder="Enter the inspected line ID"
+            style={reportInputStyle}
+          />
+        </label>
+
+        <label>
+          Inspection Date
+          <input
+            type="date"
+            name="inspectionDate"
+            value={form.inspectionDate}
+            onChange={updateField}
+            required
+            style={reportInputStyle}
+          />
+        </label>
+
+        <label>
+          Inspection Findings
+          <textarea
+            name="findings"
+            value={form.findings}
+            onChange={updateField}
+            rows={4}
+            required
+            placeholder="Describe what you observed..."
+            style={reportInputStyle}
+          />
+        </label>
+
+        <label>
+          Faults Identified
+          <textarea
+            name="faults"
+            value={form.faults}
+            onChange={updateField}
+            rows={3}
+            placeholder="Describe any faults found..."
+            style={reportInputStyle}
+          />
+        </label>
+
+        <label>
+          Risk Level
+          <select
+            name="riskLevel"
+            value={form.riskLevel}
+            onChange={updateField}
+            style={reportInputStyle}
+          >
+            <option value="Low">Low</option>
+            <option value="Medium">Medium</option>
+            <option value="High">High</option>
+            <option value="Critical">Critical</option>
+          </select>
+        </label>
+
+        <label>
+          Recommended Actions
+          <textarea
+            name="recommendedActions"
+            value={form.recommendedActions}
+            onChange={updateField}
+            rows={3}
+            placeholder="Describe recommended actions..."
+            style={reportInputStyle}
+          />
+        </label>
+
+        <div>
+          <h3>Attach Inspection Photos</h3>
+          <p>Select photos from your existing Photo Gallery.</p>
+
+          {photos.length === 0 ? (
+            <p>No photos available. Capture photos from the Photos page first.</p>
+          ) : (
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))",
+                gap: 12
+              }}
+            >
+              {photos.map((photo) => (
+                <label
+                  key={photo.id}
+                  style={{
+                    border: selectedPhotos.includes(photo.id)
+                      ? "2px solid #2875df"
+                      : "1px solid #ddd",
+                    padding: 8,
+                    borderRadius: 8,
+                    cursor: "pointer"
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedPhotos.includes(photo.id)}
+                    onChange={() => togglePhoto(photo.id)}
+                  />
+
+                  {photo.image && (
+                    <img
+                      src={photo.image}
+                      alt="Inspection"
+                      style={{
+                        width: "100%",
+                        height: 100,
+                        objectFit: "cover",
+                        marginTop: 5
+                      }}
+                    />
+                  )}
+
+                  <small>{photo.createdAt}</small>
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {error && (
+          <p style={{ color: "#b42318" }} role="alert">
+            {error}
+          </p>
+        )}
+
+        {message && (
+          <p style={{ color: "#18794e" }} role="status">
+            {message}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={submitting}
+          style={{
+            padding: "13px 20px",
+            border: 0,
+            borderRadius: 8,
+            background: "#2469c8",
+            color: "#fff",
+            fontWeight: 700,
+            cursor: submitting ? "not-allowed" : "pointer"
+          }}
+        >
+          {submitting ? "Submitting Report..." : "Submit Inspection Report"}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+const reportInputStyle = {
+  display: "block",
+  width: "100%",
+  boxSizing: "border-box",
+  padding: 11,
+  marginTop: 7,
+  border: "1px solid #ccd4e0",
+  borderRadius: 7,
+  fontSize: 14
+};
+
+// =====================================================
+// MAIN WORKER DASHBOARD
+// =====================================================
 
 function WorkerDashboard() {
   const [currentPage, setCurrentPage] = useState("dashboard");
 
-  // Main data
   const [tasks, setTasks] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem("LineSafeTasks") || "[]");
@@ -43,13 +422,11 @@ function WorkerDashboard() {
 
   const [isOnline, setIsOnline] = useState(navigator.onLine);
 
-  // SOS state
   const [sosActive, setSosActive] = useState(true);
   const [workerLocation, setWorkerLocation] = useState(null);
   const [locationLoading, setLocationLoading] = useState(false);
   const [locationError, setLocationError] = useState("");
 
-  // Camera state
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraError, setCameraError] = useState("");
 
@@ -57,11 +434,9 @@ function WorkerDashboard() {
   const canvasRef = useRef(null);
   const cameraStreamRef = useRef(null);
 
-  // Task filters
   const [taskSearch, setTaskSearch] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("All");
 
-  // Worker information from the Firestore worker profile.
   const [workerProfile, setWorkerProfile] = useState({
     name: auth.currentUser?.displayName || "Worker",
     phone: "",
@@ -70,10 +445,10 @@ function WorkerDashboard() {
     team: "",
     status: "Active"
   });
+
   const [workerProfileLoading, setWorkerProfileLoading] = useState(true);
   const [workerProfileError, setWorkerProfileError] = useState("");
 
-  // Profile state
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileView, setProfileView] = useState("menu");
 
@@ -99,65 +474,55 @@ function WorkerDashboard() {
   const [profileMessage, setProfileMessage] = useState("");
   const [profileError, setProfileError] = useState("");
 
-  // Load the signed-in worker's details from Firestore.
- // Listen for live updates to the signed-in worker's Firestore profile.
-useEffect(() => {
-  const currentUser = auth.currentUser;
+  // Worker Firestore profile listener
+  useEffect(() => {
+    const currentUser = auth.currentUser;
 
-  if (!currentUser) {
-    setWorkerProfileLoading(false);
-    return undefined;
-  }
+    if (!currentUser) {
+      setWorkerProfileLoading(false);
+      return undefined;
+    }
 
-  const workerRef = doc(db, "workers", currentUser.uid);
+    const workerRef = doc(db, "workers", currentUser.uid);
 
-  const unsubscribe = onSnapshot(
-    workerRef,
-    (workerSnapshot) => {
-      if (workerSnapshot.exists()) {
-        const data = workerSnapshot.data();
+    const unsubscribe = onSnapshot(
+      workerRef,
+      (workerSnapshot) => {
+        if (workerSnapshot.exists()) {
+          const data = workerSnapshot.data();
 
-        setWorkerProfile({
-          name: data.name || currentUser.displayName || "Worker",
-          phone: data.phone || "",
-          email: data.email || currentUser.email || "",
-          employeeId: data.employeeId || "",
-          team: data.team || "",
-          status: data.status || "Active"
-        });
+          setWorkerProfile({
+            name: data.name || currentUser.displayName || "Worker",
+            phone: data.phone || "",
+            email: data.email || currentUser.email || "",
+            employeeId: data.employeeId || "",
+            team: data.team || "",
+            status: data.status || "Active"
+          });
 
-        if (data.name) {
-          setProfileName(data.name);
-          localStorage.setItem("LineSafeWorkerName", data.name);
+          if (data.name) {
+            setProfileName(data.name);
+            localStorage.setItem("LineSafeWorkerName", data.name);
+          }
+
+          setWorkerProfileError("");
+        } else {
+          setWorkerProfileError("Worker profile details were not found.");
         }
 
-        setWorkerProfileError("");
-      } else {
-        setWorkerProfileError(
-          "Worker profile details were not found."
-        );
+        setWorkerProfileLoading(false);
+      },
+      (error) => {
+        console.error("Worker profile listener error:", error);
+        setWorkerProfileError("Unable to load your worker details.");
+        setWorkerProfileLoading(false);
       }
+    );
 
-      setWorkerProfileLoading(false);
-    },
-    (error) => {
-      console.error(
-        "Unable to listen for worker profile updates:",
-        error
-      );
+    return () => unsubscribe();
+  }, []);
 
-      setWorkerProfileError(
-        "Unable to load your worker details."
-      );
-
-      setWorkerProfileLoading(false);
-    }
-  );
-
-  return () => unsubscribe();
-}, []);
-
-  // Save local data
+  // Local storage
   useEffect(() => {
     localStorage.setItem("LineSafeTasks", JSON.stringify(tasks));
   }, [tasks]);
@@ -170,6 +535,20 @@ useEffect(() => {
     localStorage.setItem("LineSafeActivities", JSON.stringify(activities));
   }, [activities]);
 
+  // Online/offline status
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
+
   const addActivity = (type, description) => {
     const activity = {
       id: Date.now() + Math.random(),
@@ -178,7 +557,9 @@ useEffect(() => {
       createdAt: new Date().toLocaleString()
     };
 
-    setActivities((previous) => [activity, ...previous].slice(0, 30));
+    setActivities((previous) =>
+      [activity, ...previous].slice(0, 30)
+    );
   };
 
   const navigateTo = (page) => {
@@ -196,16 +577,15 @@ useEffect(() => {
   const pending = tasks.length - completed - inProgress;
   const total = tasks.length;
 
-  // Sidebar navigation
   const navItems = [
     { id: "dashboard", label: "Dashboard", icon: "▦" },
     { id: "tasks", label: "Tasks", icon: "✓" },
+    { id: "reports", label: "Inspection Reports", icon: "📋" },
     { id: "sos", label: "SOS", icon: "🚨" },
     { id: "photos", label: "Photos", icon: "▧" },
     { id: "settings", label: "Settings", icon: "⚙" }
   ];
 
-  // Update task
   const updateTask = (id, status) => {
     const selectedTask = tasks.find((task) => task.id === id);
 
@@ -233,20 +613,15 @@ useEffect(() => {
     setCameraError("");
 
     if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraError(
-        "Camera access is not supported by this browser."
-      );
+      setCameraError("Camera access is not supported by this browser.");
       return;
     }
 
     try {
-      const stream =
-        await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: "environment" }
-          },
-          audio: false
-        });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false
+      });
 
       cameraStreamRef.current = stream;
       setCameraOpen(true);
@@ -255,7 +630,7 @@ useEffect(() => {
 
       setCameraError(
         error.name === "NotAllowedError"
-          ? "Camera permission was denied. Please allow camera access in your browser."
+          ? "Camera permission was denied. Please allow camera access."
           : "Unable to open the camera. Please check that a camera is available."
       );
     }
@@ -319,13 +694,7 @@ useEffect(() => {
       return;
     }
 
-    context.drawImage(
-      video,
-      0,
-      0,
-      canvas.width,
-      canvas.height
-    );
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
     const photoData = canvas.toDataURL("image/jpeg", 0.75);
 
@@ -364,7 +733,6 @@ useEffect(() => {
       );
 
       setProfileName(cleanName);
-
       localStorage.setItem("LineSafeWorkerName", cleanName);
 
       setProfileMessage("Name updated successfully.");
@@ -372,9 +740,7 @@ useEffect(() => {
       setProfileView("details");
     } catch (error) {
       console.error(error);
-      setProfileError(
-        "Unable to update your name. Please try again."
-      );
+      setProfileError("Unable to update your name. Please try again.");
     }
   };
 
@@ -514,33 +880,44 @@ useEffect(() => {
           }}
         >
           <div>
-            <h2 style={{ margin: 0, color: "#1d2b45" }}>My Worker Profile</h2>
+            <h2 style={{ margin: 0, color: "#1d2b45" }}>
+              My Worker Profile
+            </h2>
             <p style={{ margin: "5px 0 0", color: "#68758a" }}>
               Your registered worker information
             </p>
           </div>
+
           <span
             style={{
-              background: workerProfile.status.toLowerCase() === "active"
-                ? "#e7f7ef"
-                : "#fff3e5",
-              color: workerProfile.status.toLowerCase() === "active"
-                ? "#18794e"
-                : "#9a5700",
+              background:
+                workerProfile.status.toLowerCase() === "active"
+                  ? "#e7f7ef"
+                  : "#fff3e5",
+              color:
+                workerProfile.status.toLowerCase() === "active"
+                  ? "#18794e"
+                  : "#9a5700",
               borderRadius: "20px",
               padding: "7px 12px",
               fontSize: "13px",
               fontWeight: 700
             }}
           >
-            {workerProfileLoading ? "Loading status..." : workerProfile.status}
+            {workerProfileLoading
+              ? "Loading status..."
+              : workerProfile.status}
           </span>
         </div>
 
         {workerProfileLoading ? (
-          <p style={{ color: "#68758a" }}>Loading your profile details...</p>
+          <p style={{ color: "#68758a" }}>
+            Loading your profile details...
+          </p>
         ) : workerProfileError ? (
-          <p role="alert" style={{ color: "#b42318" }}>{workerProfileError}</p>
+          <p role="alert" style={{ color: "#b42318" }}>
+            {workerProfileError}
+          </p>
         ) : (
           <div
             style={{
@@ -568,7 +945,12 @@ useEffect(() => {
                 >
                   {label}
                 </p>
-                <strong style={{ color: "#1d2b45", overflowWrap: "anywhere" }}>
+                <strong
+                  style={{
+                    color: "#1d2b45",
+                    overflowWrap: "anywhere"
+                  }}
+                >
                   {value}
                 </strong>
               </div>
@@ -606,12 +988,10 @@ useEffect(() => {
                 <i className="legend-dot pending-dot"></i>
                 Pending <b>{pending}</b>
               </p>
-
               <p>
                 <i className="legend-dot progress-dot"></i>
                 In Progress <b>{inProgress}</b>
               </p>
-
               <p>
                 <i className="legend-dot complete-dot"></i>
                 Completed <b>{completed}</b>
@@ -706,16 +1086,12 @@ useEffect(() => {
             type="text"
             placeholder="Search assignments..."
             value={taskSearch}
-            onChange={(event) =>
-              setTaskSearch(event.target.value)
-            }
+            onChange={(event) => setTaskSearch(event.target.value)}
           />
 
           <select
             value={priorityFilter}
-            onChange={(event) =>
-              setPriorityFilter(event.target.value)
-            }
+            onChange={(event) => setPriorityFilter(event.target.value)}
           >
             <option value="All">All Assignment Priorities</option>
             <option value="High">High Priority</option>
@@ -749,7 +1125,6 @@ useEffect(() => {
                 >
                   <div className="assigned-task-info">
                     <h3>{task.title}</h3>
-
                     <p>
                       Created: {task.createdAt || "Date unavailable"}
                     </p>
@@ -792,13 +1167,11 @@ useEffect(() => {
           ) : (
             <div className="no-assigned-tasks">
               <div className="no-task-icon">✓</div>
-
               <h3>
                 {tasks.length === 0
                   ? "No assignments have been assigned to you yet."
                   : "No matching assignments found."}
               </h3>
-
               <p>
                 {tasks.length === 0
                   ? "Your assigned tasks will appear here."
@@ -819,12 +1192,8 @@ useEffect(() => {
           <span className="photos-eyebrow">
             WORKER INSPECTION CENTRE
           </span>
-
           <h1>Photo Gallery</h1>
-
-          <p>
-            Capture and manage your site inspection photos.
-          </p>
+          <p>Capture and manage your site inspection photos.</p>
         </div>
 
         <span className="photos-online">
@@ -849,9 +1218,7 @@ useEffect(() => {
       <section className="capture-photo-card">
         <div>
           <h2>Capture New Photo</h2>
-          <p>
-            Use your device camera to capture a site inspection.
-          </p>
+          <p>Use your device camera to capture a site inspection.</p>
         </div>
 
         <button
@@ -883,10 +1250,7 @@ useEffect(() => {
                 key={photo.id}
               >
                 {photo.image ? (
-                  <img
-                    src={photo.image}
-                    alt="Site inspection"
-                  />
+                  <img src={photo.image} alt="Site inspection" />
                 ) : (
                   <div className="old-photo-placeholder">
                     📷 Photo record
@@ -914,8 +1278,17 @@ useEffect(() => {
     </div>
   );
 
-  // SOS PAGE
+  // =====================================================
+  // SOS PAGE - CONNECTED TO FIRESTORE
+  // =====================================================
+
   const SOS = () => {
+    const [emergencyType, setEmergencyType] = useState("General Emergency");
+    const [description, setDescription] = useState("");
+    const [sendingSOS, setSendingSOS] = useState(false);
+    const [sosMessage, setSosMessage] = useState("");
+    const [sosError, setSosError] = useState("");
+
     const getWorkerLocation = () => {
       setLocationError("");
 
@@ -950,7 +1323,7 @@ useEffect(() => {
             );
           } else {
             setLocationError(
-              "Unable to get your location. Please try again."
+              "Unable to get your location. You can still send an SOS without it."
             );
           }
         },
@@ -962,48 +1335,86 @@ useEffect(() => {
       );
     };
 
-    const sendSOSAlert = () => {
-      if (!sosActive) return;
+    const sendSOSAlert = async () => {
+      if (!sosActive || sendingSOS) return;
+
+      const worker = auth.currentUser;
+
+      if (!worker) {
+        setSosError("Please log in again before sending an SOS.");
+        return;
+      }
 
       const confirmed = window.confirm(
-        "Record an SOS alert in LineSafe? This does not contact emergency services."
+        "Send an emergency SOS alert to the LineSafe Admin? This records an alert in LineSafe but does not contact emergency services."
       );
 
       if (!confirmed) return;
 
-      addActivity(
-        "SOS Alert Recorded",
-        "An SOS alert was recorded in the worker dashboard."
-      );
+      setSendingSOS(true);
+      setSosError("");
+      setSosMessage("");
 
-      window.alert("SOS alert recorded in LineSafe.");
-    };
+      try {
+        const workerName =
+          workerProfile.name ||
+          worker.displayName ||
+          worker.email ||
+          "Worker";
 
-    const deactivateSOS = () => {
-      setSosActive(false);
-    };
+        const location = workerLocation
+          ? `${workerLocation.latitude}, ${workerLocation.longitude}`
+          : "Location not available";
 
-    const activateSOS = () => {
-      setSosActive(true);
+        await addDoc(collection(db, "emergencyAlerts"), {
+          workerId: worker.uid,
+          workerName,
+          emergencyType,
+          location,
+          latitude: workerLocation?.latitude ?? null,
+          longitude: workerLocation?.longitude ?? null,
+          description:
+            description.trim() ||
+            "Emergency assistance requested by worker.",
+          severity: "High",
+          status: "Reported",
+          createdAt: serverTimestamp()
+        });
+
+        addActivity(
+          "SOS Alert Recorded",
+          `SOS alert sent to Admin: ${emergencyType}`
+        );
+
+        setSosMessage(
+          "SOS alert sent successfully. The Admin has been notified in LineSafe."
+        );
+
+        setDescription("");
+      } catch (error) {
+        console.error("SOS submission error:", error);
+
+        setSosError(
+          error.message ||
+          "Unable to send SOS alert. Please try again."
+        );
+      } finally {
+        setSendingSOS(false);
+      }
     };
 
     return (
       <div className="sos-page">
         <div className="sos-page-heading">
           <span className="sos-heading-icon">🚨</span>
-
           <div>
             <h1>Emergency SOS</h1>
-            <p>
-              Worker safety and emergency assistance centre
-            </p>
+            <p>Worker safety and emergency assistance centre</p>
           </div>
         </div>
 
-        {/* SOS STATUS */}
         <section className="sos-status-card">
           <div className="sos-card-icon">🛡️</div>
-
           <h2>SOS Status</h2>
 
           <h3 className={sosActive ? "sos-ready" : "sos-inactive"}>
@@ -1012,24 +1423,73 @@ useEffect(() => {
 
           <p>
             {sosActive
-              ? "Emergency mode is currently active."
-              : "Emergency mode is currently inactive."}
+              ? "Emergency reporting is currently active."
+              : "Emergency reporting is currently inactive."}
           </p>
 
           {sosActive ? (
             <>
+              <label
+                style={{
+                  display: "block",
+                  maxWidth: 420,
+                  margin: "15px auto",
+                  textAlign: "left"
+                }}
+              >
+                Emergency Type
+
+                <select
+                  value={emergencyType}
+                  onChange={(event) =>
+                    setEmergencyType(event.target.value)
+                  }
+                  style={reportInputStyle}
+                >
+                  <option>General Emergency</option>
+                  <option>Electrical Accident</option>
+                  <option>Worker Injury</option>
+                  <option>Fire Emergency</option>
+                  <option>Equipment Failure</option>
+                  <option>Other</option>
+                </select>
+              </label>
+
+              <label
+                style={{
+                  display: "block",
+                  maxWidth: 420,
+                  margin: "15px auto",
+                  textAlign: "left"
+                }}
+              >
+                Emergency Details
+
+                <textarea
+                  value={description}
+                  onChange={(event) =>
+                    setDescription(event.target.value)
+                  }
+                  placeholder="Describe the emergency..."
+                  rows={3}
+                  style={reportInputStyle}
+                />
+              </label>
+
               <button
                 className="sos-alert-button"
                 onClick={sendSOSAlert}
                 type="button"
+                disabled={sendingSOS}
               >
-                🚨 Send SOS Alert
+                {sendingSOS ? "Sending SOS..." : "🚨 Send SOS Alert"}
               </button>
 
               <button
                 className="sos-deactivate-button"
-                onClick={deactivateSOS}
+                onClick={() => setSosActive(false)}
                 type="button"
+                disabled={sendingSOS}
               >
                 Deactivate SOS
               </button>
@@ -1037,28 +1497,51 @@ useEffect(() => {
           ) : (
             <button
               className="sos-activate-button"
-              onClick={activateSOS}
+              onClick={() => setSosActive(true)}
               type="button"
             >
               Activate SOS
             </button>
           )}
 
+          {sosMessage && (
+            <p
+              role="status"
+              style={{
+                color: "#18794e",
+                fontWeight: 600,
+                marginTop: 15
+              }}
+            >
+              {sosMessage}
+            </p>
+          )}
+
+          {sosError && (
+            <p
+              role="alert"
+              style={{
+                color: "#b42318",
+                fontWeight: 600,
+                marginTop: 15
+              }}
+            >
+              {sosError}
+            </p>
+          )}
+
           <p className="sos-disclaimer">
-            The Send SOS Alert button records an alert in this
-            dashboard only. It does not contact emergency services
-            or notify your supervisor.
+            This sends an in-app alert to the LineSafe Admin. It does not
+            contact emergency services.
           </p>
         </section>
 
-        {/* WORKER LOCATION */}
         <section className="sos-location-card">
           <div className="sos-section-title">
             <span>📍</span>
-
             <div>
               <h2>Worker Location</h2>
-              <p>Check your current worker location.</p>
+              <p>Share your current location with the Admin.</p>
             </div>
           </div>
 
@@ -1078,12 +1561,10 @@ useEffect(() => {
               <p>
                 <strong>Status:</strong> Location Available
               </p>
-
               <p>
                 <strong>Latitude:</strong>{" "}
                 {workerLocation.latitude.toFixed(5)}
               </p>
-
               <p>
                 <strong>Longitude:</strong>{" "}
                 {workerLocation.longitude.toFixed(5)}
@@ -1096,17 +1577,13 @@ useEffect(() => {
           )}
 
           {locationError && (
-            <p className="sos-location-error">
-              {locationError}
-            </p>
+            <p className="sos-location-error">{locationError}</p>
           )}
         </section>
 
-        {/* EMERGENCY HELP */}
         <section className="sos-help-card">
           <div className="sos-section-title">
             <span>🆘</span>
-
             <div>
               <h2>Emergency Help</h2>
               <p>Supervisor assistance</p>
@@ -1115,10 +1592,9 @@ useEffect(() => {
 
           <div className="sos-contact-details">
             <p>
-              If you face an emergency while working, contact
-              your supervisor.
+              If you face an emergency while working, move to a safe
+              location if possible and contact your supervisor.
             </p>
-
             <p>
               <strong>Supervisor:</strong> Site Supervisor
             </p>
@@ -1152,17 +1628,12 @@ useEffect(() => {
 
     const exportDataPDF = () => {
       const pdf = new jsPDF();
-
       const pageWidth = pdf.internal.pageSize.getWidth();
       const margin = 15;
       let y = 20;
 
       const addLine = (text, fontSize = 10, bold = false) => {
-        pdf.setFont(
-          "helvetica",
-          bold ? "bold" : "normal"
-        );
-
+        pdf.setFont("helvetica", bold ? "bold" : "normal");
         pdf.setFontSize(fontSize);
 
         const lines = pdf.splitTextToSize(
@@ -1189,17 +1660,12 @@ useEffect(() => {
         }
 
         data.forEach((item, index) => {
-          addLine(
-            `${index + 1}. ${JSON.stringify(item)}`
-          );
+          addLine(`${index + 1}. ${JSON.stringify(item)}`);
         });
       };
 
       addLine("LineSafe - Worker Data Report", 18, true);
-
-      addLine(
-        `Generated: ${new Date().toLocaleString()}`
-      );
+      addLine(`Generated: ${new Date().toLocaleString()}`);
 
       addSection("Tasks", tasks);
       addSection("Photo Records", photos);
@@ -1209,24 +1675,14 @@ useEffect(() => {
     };
 
     const saveEmergencyContact = () => {
-      localStorage.setItem(
-        "linesafeEmergencyName",
-        emergencyName
-      );
-
-      localStorage.setItem(
-        "linesafeEmergencyPhone",
-        emergencyPhone
-      );
-
+      localStorage.setItem("linesafeEmergencyName", emergencyName);
+      localStorage.setItem("linesafeEmergencyPhone", emergencyPhone);
       setContactSaved(true);
     };
 
     return (
       <div
-        className={`settings-page ${
-          darkMode ? "settings-dark" : ""
-        }`}
+        className={`settings-page ${darkMode ? "settings-dark" : ""}`}
       >
         <div className="settings-heading">
           <div>
@@ -1235,13 +1691,11 @@ useEffect(() => {
               Manage your safety, preferences and LineSafe data.
             </p>
           </div>
-
           <div className="settings-heading-icon">⚙️</div>
         </div>
 
         <section className="settings-card safety-card">
           <h2>🛡️ Safety Settings</h2>
-
           <p className="settings-description">
             Keep important safety information easy to access.
           </p>
@@ -1250,15 +1704,12 @@ useEffect(() => {
             <button onClick={() => toggleSection("contact")}>
               📞 Emergency Contact
             </button>
-
             <button onClick={() => toggleSection("sos")}>
               🚨 SOS Assistance
             </button>
-
             <button onClick={() => toggleSection("guidelines")}>
               📋 Safety Guidelines
             </button>
-
             <button onClick={() => toggleSection("history")}>
               🕘 Emergency History
             </button>
@@ -1269,7 +1720,6 @@ useEffect(() => {
               <h3>Emergency Contact</h3>
 
               <label>Contact person</label>
-
               <input
                 value={emergencyName}
                 onChange={(event) => {
@@ -1280,7 +1730,6 @@ useEffect(() => {
               />
 
               <label>Contact phone number</label>
-
               <input
                 value={emergencyPhone}
                 onChange={(event) => {
@@ -1308,13 +1757,11 @@ useEffect(() => {
           {openSection === "sos" && (
             <div className="settings-expanded">
               <h3>SOS Assistance</h3>
-
               <p>
                 If there is an emergency, move to a safe location
                 if possible and contact local emergency services
                 or your site supervisor.
               </p>
-
               <p>
                 LineSafe's SOS information panel does not
                 automatically contact emergency services.
@@ -1325,22 +1772,15 @@ useEffect(() => {
           {openSection === "guidelines" && (
             <div className="settings-expanded">
               <h3>Safety Guidelines</h3>
-
               <ul>
                 <li>Follow your workplace safety procedures.</li>
                 <li>
-                  Use only equipment you are trained and
-                  authorised to use.
+                  Use only equipment you are trained and authorised to use.
                 </li>
+                <li>Keep a safe distance from electrical hazards.</li>
+                <li>Report unsafe conditions to your supervisor.</li>
                 <li>
-                  Keep a safe distance from electrical hazards.
-                </li>
-                <li>
-                  Report unsafe conditions to your supervisor.
-                </li>
-                <li>
-                  Take site photos only from a safe,
-                  authorised location.
+                  Take site photos only from a safe, authorised location.
                 </li>
               </ul>
             </div>
@@ -1349,7 +1789,6 @@ useEffect(() => {
           {openSection === "history" && (
             <div className="settings-expanded">
               <h3>Emergency History</h3>
-
               <p>
                 {
                   activities.filter((item) =>
@@ -1360,10 +1799,9 @@ useEffect(() => {
                 }{" "}
                 emergency-related activity record(s) found.
               </p>
-
               <p>
-                Emergency records are based on activity saved
-                in this browser.
+                Emergency records are based on activity
+                saved in this browser.
               </p>
             </div>
           )}
@@ -1371,7 +1809,6 @@ useEffect(() => {
 
         <section className="settings-card general-card">
           <h2>⚙️ General Settings</h2>
-
           <p className="settings-description">
             Personalise your LineSafe experience.
           </p>
@@ -1380,39 +1817,31 @@ useEffect(() => {
             <button onClick={() => toggleSection("language")}>
               🌐 Language
             </button>
-
             <button onClick={() => toggleSection("theme")}>
               🎨 Theme
             </button>
-
             <button onClick={() => toggleSection("help")}>
-              💬 Help & Support
+              💬 Help &amp; Support
             </button>
-
             <button onClick={() => toggleSection("privacy")}>
               🔒 Privacy Policy
             </button>
-
             <button onClick={() => toggleSection("terms")}>
-              📄 Terms & Conditions
+              📄 Terms &amp; Conditions
             </button>
           </div>
 
           {openSection === "language" && (
             <div className="settings-expanded">
               <h3>Choose Language</h3>
-
               <select
                 value={language}
-                onChange={(event) =>
-                  setLanguage(event.target.value)
-                }
+                onChange={(event) => setLanguage(event.target.value)}
               >
                 <option>English</option>
                 <option>Hindi</option>
                 <option>Telugu</option>
               </select>
-
               <p>
                 Selected language: {language}. This selection
                 is a preference only; the page text is currently
@@ -1424,35 +1853,28 @@ useEffect(() => {
           {openSection === "theme" && (
             <div className="settings-expanded">
               <h3>Display Theme</h3>
-
               <button
                 className="settings-action"
                 onClick={() => setDarkMode(false)}
               >
                 ☀️ Light Theme
               </button>
-
               <button
                 className="settings-action"
                 onClick={() => setDarkMode(true)}
               >
                 🌙 Dark Theme
               </button>
-
-              <p>
-                Choose the appearance of this Settings page.
-              </p>
+              <p>Choose the appearance of this Settings page.</p>
             </div>
           )}
 
           {openSection === "help" && (
             <div className="settings-expanded">
-              <h3>Help & Support</h3>
-
+              <h3>Help &amp; Support</h3>
               <p>
                 For assistance with your tasks or account,
-                contact your LineSafe administrator or site
-                supervisor.
+                contact your LineSafe administrator or site supervisor.
               </p>
             </div>
           )}
@@ -1460,25 +1882,21 @@ useEffect(() => {
           {openSection === "privacy" && (
             <div className="settings-expanded">
               <h3>Privacy Information</h3>
-
               <p>
                 This dashboard stores task, photo-record and
                 activity information in this browser. Avoid
-                entering confidential information on a shared
-                device.
+                entering confidential information on a shared device.
               </p>
             </div>
           )}
 
           {openSection === "terms" && (
             <div className="settings-expanded">
-              <h3>Terms & Conditions</h3>
-
+              <h3>Terms &amp; Conditions</h3>
               <p>
                 LineSafe is a workplace record-keeping and
                 safety-support application. Always follow your
-                organisation's official safety rules and
-                instructions.
+                organisation's official safety rules and instructions.
               </p>
             </div>
           )}
@@ -1486,7 +1904,6 @@ useEffect(() => {
 
         <section className="settings-card data-card">
           <h2>📁 Data Management</h2>
-
           <p className="settings-description">
             Export or manage the records saved on this device.
           </p>
@@ -1519,20 +1936,17 @@ useEffect(() => {
 
           <p className="settings-note">
             The PDF includes the task, photo-record and
-            recent-activity data currently available in this
-            dashboard.
+            recent-activity data currently available in this dashboard.
           </p>
         </section>
 
         <section className="settings-card about-card">
           <h2>ℹ️ About LineSafe</h2>
-
           <p>
             LineSafe is a worker-focused application designed
             to support workplace safety, task records and site
             photo documentation.
           </p>
-
           <span className="settings-version">
             LineSafe Worker Dashboard
           </span>
@@ -1541,7 +1955,7 @@ useEffect(() => {
     );
   };
 
-  // Page selection
+  // PAGE SELECTION
   const renderPage = () => {
     switch (currentPage) {
       case "dashboard":
@@ -1549,6 +1963,9 @@ useEffect(() => {
 
       case "tasks":
         return <Tasks />;
+
+      case "reports":
+        return <WorkerInspectionReports photos={photos} />;
 
       case "sos":
         return <SOS />;
@@ -1577,11 +1994,9 @@ useEffect(() => {
               alt="LineSafe Logo"
               className="navbar-logo"
             />
-
             <span>LineSafe</span>
           </button>
 
-          {/* Profile menu */}
           <div className="header-profile">
             <button
               className="header-profile-trigger"
@@ -1630,9 +2045,7 @@ useEffect(() => {
                       type="button"
                       onClick={() => {
                         setEditedName(profileName);
-                        setEditedEmail(
-                          auth.currentUser?.email || ""
-                        );
+                        setEditedEmail(auth.currentUser?.email || "");
                         setProfileMessage("");
                         setProfileError("");
                         setProfileView("edit");
@@ -1653,10 +2066,7 @@ useEffect(() => {
                       Change Password
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={logoutWorker}
-                    >
+                    <button type="button" onClick={logoutWorker}>
                       Logout
                     </button>
                   </>
@@ -1665,21 +2075,14 @@ useEffect(() => {
                 {profileView === "details" && (
                   <div className="profile-details">
                     <strong>{profileName}</strong>
-
                     <span>
-                      {auth.currentUser?.email ||
-                        "No email available"}
+                      {auth.currentUser?.email || "No email available"}
                     </span>
 
                     <span className="profile-connection">
-                      <i
-                        className={
-                          isOnline ? "status-green" : "status-red"
-                        }
-                      >
+                      <i className={isOnline ? "status-green" : "status-red"}>
                         ●
                       </i>
-
                       {isOnline ? "Online" : "Offline"}
                     </span>
 
@@ -1709,9 +2112,7 @@ useEffect(() => {
                         maxLength={40}
                       />
 
-                      <button type="submit">
-                        Save Name
-                      </button>
+                      <button type="submit">Save Name</button>
                     </form>
 
                     <form onSubmit={saveWorkerEmail}>
@@ -1729,9 +2130,7 @@ useEffect(() => {
                         required
                       />
 
-                      <button type="submit">
-                        Save Email
-                      </button>
+                      <button type="submit">Save Email</button>
                     </form>
 
                     <button
@@ -1764,9 +2163,7 @@ useEffect(() => {
                       required
                     />
 
-                    <button type="submit">
-                      Update Password
-                    </button>
+                    <button type="submit">Update Password</button>
 
                     <button
                       type="button"
@@ -1778,15 +2175,11 @@ useEffect(() => {
                 )}
 
                 {profileMessage && (
-                  <p className="profile-success">
-                    {profileMessage}
-                  </p>
+                  <p className="profile-success">{profileMessage}</p>
                 )}
 
                 {profileError && (
-                  <p className="profile-error">
-                    {profileError}
-                  </p>
+                  <p className="profile-error">{profileError}</p>
                 )}
               </div>
             )}
@@ -1801,7 +2194,6 @@ useEffect(() => {
         </div>
       )}
 
-      {/* Camera popup */}
       {cameraOpen && (
         <div className="camera-modal">
           <div className="camera-window">
@@ -1858,27 +2250,18 @@ useEffect(() => {
         </div>
       )}
 
-      {/* Main layout */}
       <div className="dashboard-layout">
         <aside className="sidebar">
-          <div
-            className="worker-illustration"
-            aria-hidden="true"
-          >
+          <div className="worker-illustration" aria-hidden="true">
             👷
           </div>
 
           <h2>Welcome back, {profileName}!</h2>
 
           <p className="online-status">
-            <span
-              className={
-                isOnline ? "status-green" : "status-red"
-              }
-            >
+            <span className={isOnline ? "status-green" : "status-red"}>
               ●
             </span>
-
             {isOnline ? "Online" : "Offline"}
           </p>
 
@@ -1886,9 +2269,7 @@ useEffect(() => {
             {navItems.map((item) => (
               <button
                 key={item.id}
-                className={
-                  currentPage === item.id ? "selected" : ""
-                }
+                className={currentPage === item.id ? "selected" : ""}
                 onClick={() => navigateTo(item.id)}
               >
                 <span>{item.icon}</span>

@@ -1,155 +1,129 @@
 
 import React, { useEffect, useState } from 'react';
 import {
-  Box, Button, Card, CardContent, Chip, Dialog, DialogActions,
-  DialogContent, DialogTitle, Grid, MenuItem, Paper, Table,
-  TableBody, TableCell, TableContainer, TableHead, TableRow,
-  TextField
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Grid,
+  MenuItem,
+  Paper,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  FormControl,
+  InputLabel,
+  Select,
+  OutlinedInput,
+  Checkbox,
+  ListItemText,
+  Typography
 } from '@mui/material';
 
-const STORAGE_KEY = 'linesafe_emergencies';
+import {
+  collection,
+  doc,
+  onSnapshot,
+  serverTimestamp,
+  writeBatch
+} from 'firebase/firestore';
 
-const readData = (key) => {
-  try {
-    return JSON.parse(localStorage.getItem(key)) || [];
-  } catch {
-    return [];
-  }
-};
+import { db } from '../../firebase';
 
 export default function Emergency() {
-  const [emergencies, setEmergencies] = useState(() => readData(STORAGE_KEY));
-  const [lines] = useState(() => readData('linesafe_lines'));
-  const [engineers] = useState(() => readData('linesafe_engineers'));
+  const [emergencies, setEmergencies] = useState([]);
+  const [workers, setWorkers] = useState([]);
   const [search, setSearch] = useState('');
-  const [open, setOpen] = useState(false);
-  const [editingId, setEditingId] = useState(null);
+  const [selectedEmergency, setSelectedEmergency] = useState(null);
+  const [dispatchOpen, setDispatchOpen] = useState(false);
+  const [selectedWorkers, setSelectedWorkers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
-  const emptyForm = {
-    emergencyId: '',
-    emergencyType: 'Electrical Fault',
-    lineId: '',
-    location: '',
-    reportedBy: '',
-    dateTime: '',
-    severity: 'Medium',
-    description: '',
-    status: 'Reported'
-  };
-
-  const [form, setForm] = useState(emptyForm);
-
+  // Live emergency alerts
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(emergencies));
-  }, [emergencies]);
+    const unsubscribe = onSnapshot(
+      collection(db, 'emergencyAlerts'),
+      (snapshot) => {
+        const data = snapshot.docs.map(item => ({
+          id: item.id,
+          ...item.data()
+        }));
 
-  const handleChange = (e) => {
-    setForm(prev => ({ ...prev, [e.target.name]: e.target.value }));
-  };
+        data.sort((a, b) => {
+          const dateA = a.createdAt?.toMillis?.() || 0;
+          const dateB = b.createdAt?.toMillis?.() || 0;
+          return dateB - dateA;
+        });
 
-  const handleAdd = () => {
-    setEditingId(null);
-    setForm(emptyForm);
-    setOpen(true);
-  };
-
-  const handleEdit = (item) => {
-    setEditingId(item.id);
-    setForm({
-      emergencyId: item.emergencyId || '',
-      emergencyType: item.emergencyType || 'Electrical Fault',
-      lineId: item.lineId || '',
-      location: item.location || '',
-      reportedBy: item.reportedBy || '',
-      dateTime: item.dateTime || '',
-      severity: item.severity || 'Medium',
-      description: item.description || '',
-      status: item.status || 'Reported'
-    });
-    setOpen(true);
-  };
-
-  const handleSave = () => {
-    if (
-      !form.emergencyId.trim() ||
-      !form.emergencyType ||
-      !form.lineId ||
-      !form.location.trim() ||
-      !form.reportedBy ||
-      !form.dateTime ||
-      !form.severity ||
-      !form.description.trim()
-    ) {
-      alert('Please fill in all required fields.');
-      return;
-    }
-
-    const duplicate = emergencies.some(item =>
-      item.emergencyId.toLowerCase() === form.emergencyId.trim().toLowerCase() &&
-      item.id !== editingId
+        setEmergencies(data);
+        setLoading(false);
+        setError('');
+      },
+      (err) => {
+        console.error('Emergency loading error:', err);
+        setError('Unable to load emergency alerts. Check Firestore permissions.');
+        setLoading(false);
+      }
     );
 
-    if (duplicate) {
-      alert('Emergency ID already exists.');
-      return;
-    }
+    return () => unsubscribe();
+  }, []);
 
-    const updated = {
-      ...form,
-      emergencyId: form.emergencyId.trim(),
-      location: form.location.trim(),
-      description: form.description.trim()
-    };
-
-    if (editingId) {
-      setEmergencies(prev => prev.map(item =>
-        item.id === editingId ? { ...item, ...updated } : item
-      ));
-    } else {
-      setEmergencies(prev => [
-        ...prev,
-        { id: Date.now().toString(), ...updated }
-      ]);
-    }
-
-    setOpen(false);
-    setForm(emptyForm);
-  };
-
-  const handleDelete = (id) => {
-    if (window.confirm('Are you sure you want to delete this emergency record?')) {
-      setEmergencies(prev => prev.filter(item => item.id !== id));
-    }
-  };
-
-  const getLineName = (id) => {
-    const line = lines.find(item =>
-      String(item.id) === String(id) || String(item.lineId) === String(id)
+  // Live worker list
+  useEffect(() => {
+    const unsubscribe = onSnapshot(
+      collection(db, 'workers'),
+      (snapshot) => {
+        setWorkers(
+          snapshot.docs.map(item => ({
+            id: item.id,
+            ...item.data()
+          }))
+        );
+      },
+      (err) => {
+        console.error('Worker loading error:', err);
+      }
     );
-    return line ? `${line.lineId} - ${line.lineName}` : 'Unknown Line';
-  };
 
-  const filtered = emergencies.filter(item => {
-    const term = search.toLowerCase();
-    return (
-      item.emergencyId.toLowerCase().includes(term) ||
-      item.emergencyType.toLowerCase().includes(term) ||
-      item.location.toLowerCase().includes(term) ||
-      item.severity.toLowerCase().includes(term) ||
-      item.status.toLowerCase().includes(term)
-    );
-  });
+    return () => unsubscribe();
+  }, []);
 
-  const statCard = (title, value) => (
-    <Grid item xs={12} sm={6} md={3}>
-      <Card sx={{ border: '1px solid #E2E8F0', boxShadow: 'none', borderRadius: 2 }}>
-        <CardContent>
-          <Box color="#64748B" fontSize={14}>{title}</Box>
-          <Box fontSize={28} fontWeight={700} color="#1E293B" mt={1}>{value}</Box>
-        </CardContent>
-      </Card>
-    </Grid>
+  const activeWorkers = workers.filter(
+    worker => worker.status === 'Active'
   );
+
+  const getWorkerName = (id) => {
+    const worker = workers.find(item => item.id === id);
+    return worker?.name || 'Unknown Worker';
+  };
+
+  const getDate = (value) => {
+    if (!value) return 'Not available';
+
+    if (typeof value === 'string') {
+      return value.replace('T', ' ');
+    }
+
+    if (value?.toDate) {
+      return value.toDate().toLocaleString();
+    }
+
+    return 'Not available';
+  };
+
+  const getStatus = (item) => item.status || 'Reported';
 
   const severityColor = (value) => {
     if (value === 'Critical') return 'error';
@@ -164,155 +138,492 @@ export default function Emergency() {
     return 'warning';
   };
 
+  const filtered = emergencies.filter(item => {
+    const term = search.toLowerCase();
+
+    return (
+      String(item.emergencyId || item.id).toLowerCase().includes(term) ||
+      String(item.workerName || item.reportedBy || '').toLowerCase().includes(term) ||
+      String(item.location || '').toLowerCase().includes(term) ||
+      String(item.emergencyType || item.type || '').toLowerCase().includes(term) ||
+      String(item.status || '').toLowerCase().includes(term)
+    );
+  });
+
+  const statCard = (title, value) => (
+    <Grid item xs={12} sm={6} md={3}>
+      <Card
+        sx={{
+          border: '1px solid #E2E8F0',
+          boxShadow: 'none',
+          borderRadius: 2
+        }}
+      >
+        <CardContent>
+          <Typography color="#64748B" fontSize={14}>
+            {title}
+          </Typography>
+          <Typography
+            fontSize={28}
+            fontWeight={700}
+            color="#1E293B"
+            mt={1}
+          >
+            {value}
+          </Typography>
+        </CardContent>
+      </Card>
+    </Grid>
+  );
+
+  const openDispatch = (emergency) => {
+    setSelectedEmergency(emergency);
+    setSelectedWorkers([]);
+    setDispatchOpen(true);
+  };
+
+  // Dispatch selected workers and create in-app notifications
+  const handleDispatch = async () => {
+    if (!selectedEmergency || selectedWorkers.length === 0) {
+      alert('Please select at least one worker.');
+      return;
+    }
+
+    try {
+      setSaving(true);
+
+      const batch = writeBatch(db);
+
+      const emergencyRef = doc(
+        db,
+        'emergencyAlerts',
+        selectedEmergency.id
+      );
+
+      const selectedNames = selectedWorkers.map(getWorkerName);
+
+      batch.update(emergencyRef, {
+        status: 'Team Dispatched',
+        dispatchedWorkerIds: selectedWorkers,
+        dispatchedWorkerNames: selectedNames,
+        dispatchedAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+
+      selectedWorkers.forEach(workerId => {
+        const worker = workers.find(item => item.id === workerId);
+
+        const notificationRef = doc(collection(db, 'notifications'));
+
+        batch.set(notificationRef, {
+          recipientId: workerId,
+          recipientRole: 'worker',
+          title: 'Emergency Assistance Required',
+          message:
+            `You have been assigned to assist at ${selectedEmergency.location || 'the emergency site'}. ` +
+            `Emergency: ${selectedEmergency.emergencyType || selectedEmergency.type || 'SOS'}. ` +
+            `Details: ${selectedEmergency.description || 'Please contact the site team.'}`,
+          type: 'emergency_dispatch',
+          emergencyId: selectedEmergency.id,
+          location: selectedEmergency.location || '',
+          workerName: worker?.name || '',
+          read: false,
+          createdAt: serverTimestamp()
+        });
+      });
+
+      await batch.commit();
+
+      setDispatchOpen(false);
+      setSelectedWorkers([]);
+      setSelectedEmergency(null);
+
+      alert('Workers dispatched. In-app notifications have been sent.');
+    } catch (err) {
+      console.error('Dispatch error:', err);
+      alert('Unable to dispatch workers. Please check Firestore permissions.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Resolve an emergency
+  const handleResolve = async (emergency) => {
+    if (!window.confirm('Mark this emergency as resolved?')) return;
+
+    try {
+      const batch = writeBatch(db);
+
+      batch.update(
+        doc(db, 'emergencyAlerts', emergency.id),
+        {
+          status: 'Resolved',
+          resolvedAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        }
+      );
+
+      await batch.commit();
+
+      setSelectedEmergency(null);
+    } catch (err) {
+      console.error('Resolve error:', err);
+      alert('Unable to update emergency status. Check Firestore permissions.');
+    }
+  };
+
   return (
-    <Box sx={{ p: { xs: 2, md: 3 }, bgcolor: '#F8FAFC', minHeight: '100%' }}>
-      <Box display="flex" justifyContent="space-between" alignItems="center"
-        flexWrap="wrap" gap={2} mb={3}>
-        <Box>
-          <Box fontSize={24} fontWeight={700} color="#1E293B">
-            Emergency Management
-          </Box>
-          <Box color="#64748B" mt={0.5}>
-            Record emergencies and monitor response progress.
-          </Box>
-        </Box>
-        <Button variant="contained" onClick={handleAdd}
-          sx={{ bgcolor: '#2563EB', textTransform: 'none' }}>
-          + Report Emergency
-        </Button>
+    <Box
+      sx={{
+        p: { xs: 2, md: 3 },
+        bgcolor: '#F8FAFC',
+        minHeight: '100%'
+      }}
+    >
+      <Box mb={3}>
+        <Typography fontSize={24} fontWeight={700} color="#1E293B">
+          Emergency Management
+        </Typography>
+
+        <Typography color="#64748B" mt={0.5}>
+          Monitor worker SOS alerts and coordinate emergency assistance.
+        </Typography>
       </Box>
 
       <Grid container spacing={2} mb={3}>
         {statCard('Total Emergencies', emergencies.length)}
-        {statCard('Critical', emergencies.filter(e => e.severity === 'Critical').length)}
-        {statCard('Team Dispatched', emergencies.filter(e => e.status === 'Team Dispatched').length)}
-        {statCard('Resolved', emergencies.filter(e => e.status === 'Resolved').length)}
+        {statCard(
+          'Active Emergencies',
+          emergencies.filter(e => getStatus(e) === 'Reported' || getStatus(e) === 'Active').length
+        )}
+        {statCard(
+          'Team Dispatched',
+          emergencies.filter(e => getStatus(e) === 'Team Dispatched').length
+        )}
+        {statCard(
+          'Resolved',
+          emergencies.filter(e => getStatus(e) === 'Resolved').length
+        )}
       </Grid>
 
-      <Paper sx={{ p: 2, border: '1px solid #E2E8F0', boxShadow: 'none', borderRadius: 2 }}>
+      <Paper
+        sx={{
+          p: 2,
+          border: '1px solid #E2E8F0',
+          boxShadow: 'none',
+          borderRadius: 2
+        }}
+      >
         <TextField
           size="small"
           fullWidth
-          placeholder="Search emergency ID, type, location or status..."
+          placeholder="Search emergency ID, worker, location or status..."
           value={search}
           onChange={e => setSearch(e.target.value)}
           sx={{ mb: 2, maxWidth: 450 }}
         />
 
+        {error && (
+          <Typography color="error" mb={2}>
+            {error}
+          </Typography>
+        )}
+
         <TableContainer>
           <Table>
             <TableHead>
               <TableRow sx={{ bgcolor: '#EFF6FF' }}>
-                {['Emergency ID', 'Type', 'Transmission Line', 'Location', 'Reported By', 'Date & Time', 'Severity', 'Status', 'Actions'].map(h => (
-                  <TableCell key={h} sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{h}</TableCell>
+                {[
+                  'Emergency ID',
+                  'Worker',
+                  'Emergency Type',
+                  'Location',
+                  'Date & Time',
+                  'Severity',
+                  'Status',
+                  'Actions'
+                ].map(heading => (
+                  <TableCell
+                    key={heading}
+                    sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}
+                  >
+                    {heading}
+                  </TableCell>
                 ))}
               </TableRow>
             </TableHead>
+
             <TableBody>
-              {filtered.length === 0 ? (
+              {loading ? (
                 <TableRow>
-                  <TableCell colSpan={9} align="center" sx={{ py: 5, color: '#64748B' }}>
-                    No emergency records found.
+                  <TableCell colSpan={8} align="center" sx={{ py: 5 }}>
+                    Loading emergency alerts...
                   </TableCell>
                 </TableRow>
-              ) : filtered.map(item => (
-                <TableRow key={item.id} hover>
-                  <TableCell>{item.emergencyId}</TableCell>
-                  <TableCell>{item.emergencyType}</TableCell>
-                  <TableCell>{getLineName(item.lineId)}</TableCell>
-                  <TableCell>{item.location}</TableCell>
-                  <TableCell>{item.reportedBy}</TableCell>
-                  <TableCell>{item.dateTime.replace('T', ' ')}</TableCell>
-                  <TableCell>
-                    <Chip size="small" label={item.severity} color={severityColor(item.severity)} />
-                  </TableCell>
-                  <TableCell>
-                    <Chip size="small" label={item.status} color={statusColor(item.status)} />
-                  </TableCell>
-                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                    <Button size="small" onClick={() => handleEdit(item)}>Edit</Button>
-                    <Button size="small" color="error" onClick={() => handleDelete(item.id)}>Delete</Button>
+              ) : filtered.length === 0 ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={8}
+                    align="center"
+                    sx={{ py: 5, color: '#64748B' }}
+                  >
+                    No worker SOS alerts found.
                   </TableCell>
                 </TableRow>
-              ))}
+              ) : (
+                filtered.map(item => {
+                  const status = getStatus(item);
+
+                  return (
+                    <TableRow key={item.id} hover>
+                      <TableCell>
+                        {item.emergencyId || item.id}
+                      </TableCell>
+
+                      <TableCell>
+                        {item.workerName || item.reportedBy || 'Worker'}
+                      </TableCell>
+
+                      <TableCell>
+                        {item.emergencyType || item.type || 'SOS Emergency'}
+                      </TableCell>
+
+                      <TableCell>
+                        {item.location || 'Location not provided'}
+                      </TableCell>
+
+                      <TableCell>
+                        {getDate(item.dateTime || item.createdAt)}
+                      </TableCell>
+
+                      <TableCell>
+                        <Chip
+                          size="small"
+                          label={item.severity || 'High'}
+                          color={severityColor(item.severity || 'High')}
+                        />
+                      </TableCell>
+
+                      <TableCell>
+                        <Chip
+                          size="small"
+                          label={status}
+                          color={statusColor(status)}
+                        />
+                      </TableCell>
+
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                        <Button
+                          size="small"
+                          onClick={() => setSelectedEmergency(item)}
+                        >
+                          View
+                        </Button>
+
+                        {status !== 'Team Dispatched' &&
+                          status !== 'Resolved' && (
+                            <Button
+                              size="small"
+                              color="error"
+                              onClick={() => openDispatch(item)}
+                            >
+                              Dispatch
+                            </Button>
+                          )}
+
+                        {status !== 'Resolved' && (
+                          <Button
+                            size="small"
+                            color="success"
+                            onClick={() => handleResolve(item)}
+                          >
+                            Resolve
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              )}
             </TableBody>
           </Table>
         </TableContainer>
       </Paper>
 
-      <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="sm">
-        <DialogTitle fontWeight={700}>
-          {editingId ? 'Edit Emergency' : 'Report Emergency'}
-        </DialogTitle>
+      {/* Emergency details */}
+      <Dialog
+        open={Boolean(selectedEmergency) && !dispatchOpen}
+        onClose={() => setSelectedEmergency(null)}
+        fullWidth
+        maxWidth="sm"
+      >
+        {selectedEmergency && (
+          <>
+            <DialogTitle>Emergency Details</DialogTitle>
+
+            <DialogContent dividers>
+              <Box display="flex" flexDirection="column" gap={2}>
+                <Box>
+                  <Typography color="#64748B" fontSize={13}>
+                    Emergency ID
+                  </Typography>
+                  <Typography fontWeight={600}>
+                    {selectedEmergency.emergencyId || selectedEmergency.id}
+                  </Typography>
+                </Box>
+
+                <Box>
+                  <Typography color="#64748B" fontSize={13}>
+                    Reported By
+                  </Typography>
+                  <Typography fontWeight={600}>
+                    {selectedEmergency.workerName ||
+                      selectedEmergency.reportedBy ||
+                      'Worker'}
+                  </Typography>
+                </Box>
+
+                <Box>
+                  <Typography color="#64748B" fontSize={13}>
+                    Worker ID
+                  </Typography>
+                  <Typography>
+                    {selectedEmergency.workerId || 'Not available'}
+                  </Typography>
+                </Box>
+
+                <Box>
+                  <Typography color="#64748B" fontSize={13}>
+                    Location
+                  </Typography>
+                  <Typography>
+                    {selectedEmergency.location || 'Not provided'}
+                  </Typography>
+                </Box>
+
+                <Box>
+                  <Typography color="#64748B" fontSize={13}>
+                    Description
+                  </Typography>
+                  <Typography sx={{ whiteSpace: 'pre-wrap' }}>
+                    {selectedEmergency.description || 'No details provided.'}
+                  </Typography>
+                </Box>
+
+                <Box>
+                  <Typography color="#64748B" fontSize={13}>
+                    Assigned Workers
+                  </Typography>
+                  <Typography>
+                    {selectedEmergency.dispatchedWorkerNames?.join(', ') ||
+                      'No workers dispatched yet.'}
+                  </Typography>
+                </Box>
+
+                <Box>
+                  <Typography color="#64748B" fontSize={13}>
+                    Status
+                  </Typography>
+                  <Chip
+                    label={getStatus(selectedEmergency)}
+                    color={statusColor(getStatus(selectedEmergency))}
+                  />
+                </Box>
+
+                {getStatus(selectedEmergency) !== 'Resolved' && (
+                  <Button
+                    variant="contained"
+                    color="success"
+                    onClick={() => handleResolve(selectedEmergency)}
+                  >
+                    Mark Emergency as Resolved
+                  </Button>
+                )}
+              </Box>
+            </DialogContent>
+          </>
+        )}
+      </Dialog>
+
+      {/* Dispatch workers */}
+      <Dialog
+        open={dispatchOpen}
+        onClose={() => !saving && setDispatchOpen(false)}
+        fullWidth
+        maxWidth="sm"
+      >
+        <DialogTitle>Dispatch Workers to Emergency Site</DialogTitle>
+
         <DialogContent>
-          <Box display="flex" flexDirection="column" gap={2} mt={1}>
-            <TextField label="Emergency ID" name="emergencyId" value={form.emergencyId}
-              onChange={handleChange} placeholder="Example: EM001" required fullWidth />
+          <Typography color="#64748B" mb={2}>
+            Select the active workers who should receive the emergency
+            notification.
+          </Typography>
 
-            <TextField select label="Emergency Type" name="emergencyType"
-              value={form.emergencyType} onChange={handleChange} fullWidth>
-              <MenuItem value="Electrical Fault">Electrical Fault</MenuItem>
-              <MenuItem value="Line Damage">Line Damage</MenuItem>
-              <MenuItem value="Equipment Failure">Equipment Failure</MenuItem>
-              <MenuItem value="Fire">Fire</MenuItem>
-              <MenuItem value="Weather Damage">Weather Damage</MenuItem>
-              <MenuItem value="Worker Accident">Worker Accident</MenuItem>
-              <MenuItem value="Other">Other</MenuItem>
-            </TextField>
+          {selectedEmergency && (
+            <Paper sx={{ p: 2, mb: 2, bgcolor: '#FFF7ED' }}>
+              <Typography fontWeight={700}>
+                {selectedEmergency.emergencyType ||
+                  selectedEmergency.type ||
+                  'SOS Emergency'}
+              </Typography>
+              <Typography fontSize={14}>
+                Location: {selectedEmergency.location || 'Not provided'}
+              </Typography>
+              <Typography fontSize={14}>
+                Worker: {selectedEmergency.workerName ||
+                  selectedEmergency.reportedBy || 'Worker'}
+              </Typography>
+            </Paper>
+          )}
 
-            <TextField select label="Transmission Line" name="lineId"
-              value={form.lineId} onChange={handleChange} required fullWidth>
-              {lines.map(line => (
-                <MenuItem key={line.id} value={line.id || line.lineId}>
-                  {line.lineId} - {line.lineName}
+          <FormControl fullWidth>
+            <InputLabel>Select Workers</InputLabel>
+
+            <Select
+              multiple
+              value={selectedWorkers}
+              onChange={e => setSelectedWorkers(e.target.value)}
+              input={<OutlinedInput label="Select Workers" />}
+              renderValue={selected =>
+                selected.map(getWorkerName).join(', ')
+              }
+            >
+              {activeWorkers.map(worker => (
+                <MenuItem key={worker.id} value={worker.id}>
+                  <Checkbox checked={selectedWorkers.includes(worker.id)} />
+                  <ListItemText
+                    primary={worker.name || 'Worker'}
+                    secondary={worker.employeeId || worker.email || ''}
+                  />
                 </MenuItem>
               ))}
-            </TextField>
+            </Select>
+          </FormControl>
 
-            <TextField label="Emergency Location" name="location"
-              value={form.location} onChange={handleChange}
-              placeholder="Enter location" required fullWidth />
-
-            <TextField select label="Reported By" name="reportedBy"
-              value={form.reportedBy} onChange={handleChange} required fullWidth>
-              {engineers.filter(e => e.status === 'Active').map(engineer => (
-                <MenuItem key={engineer.id} value={engineer.name}>
-                  {engineer.name} - {engineer.engineerId}
-                </MenuItem>
-              ))}
-              <MenuItem value="Admin">Admin</MenuItem>
-              <MenuItem value="Worker">Worker</MenuItem>
-            </TextField>
-
-            <TextField label="Emergency Date & Time" name="dateTime"
-              type="datetime-local" value={form.dateTime} onChange={handleChange}
-              InputLabelProps={{ shrink: true }} required fullWidth />
-
-            <TextField select label="Severity" name="severity"
-              value={form.severity} onChange={handleChange} fullWidth>
-              <MenuItem value="Low">Low</MenuItem>
-              <MenuItem value="Medium">Medium</MenuItem>
-              <MenuItem value="High">High</MenuItem>
-              <MenuItem value="Critical">Critical</MenuItem>
-            </TextField>
-
-            <TextField label="Emergency Description" name="description"
-              value={form.description} onChange={handleChange}
-              multiline rows={3} required fullWidth />
-
-            <TextField select label="Response Status" name="status"
-              value={form.status} onChange={handleChange} fullWidth>
-              <MenuItem value="Reported">Reported</MenuItem>
-              <MenuItem value="Team Dispatched">Team Dispatched</MenuItem>
-              <MenuItem value="Resolved">Resolved</MenuItem>
-            </TextField>
-          </Box>
+          {activeWorkers.length === 0 && (
+            <Typography color="error" mt={2}>
+              No active workers are currently available.
+            </Typography>
+          )}
         </DialogContent>
+
         <DialogActions sx={{ px: 3, pb: 2 }}>
-          <Button onClick={() => setOpen(false)} color="inherit">Cancel</Button>
-          <Button variant="contained" onClick={handleSave}
-            sx={{ bgcolor: '#2563EB', textTransform: 'none' }}>
-            {editingId ? 'Update Emergency' : 'Save Emergency'}
+          <Button
+            color="inherit"
+            onClick={() => setDispatchOpen(false)}
+            disabled={saving}
+          >
+            Cancel
+          </Button>
+
+          <Button
+            variant="contained"
+            color="error"
+            onClick={handleDispatch}
+            disabled={saving || selectedWorkers.length === 0}
+          >
+            {saving ? 'Sending...' : 'Dispatch Workers'}
           </Button>
         </DialogActions>
       </Dialog>
