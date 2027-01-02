@@ -10,7 +10,7 @@ import {
   signOut
 } from "firebase/auth";
 
-import { doc, updateDoc } from "firebase/firestore";
+import { doc, onSnapshot, updateDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
 
 function WorkerDashboard() {
@@ -61,6 +61,18 @@ function WorkerDashboard() {
   const [taskSearch, setTaskSearch] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("All");
 
+  // Worker information from the Firestore worker profile.
+  const [workerProfile, setWorkerProfile] = useState({
+    name: auth.currentUser?.displayName || "Worker",
+    phone: "",
+    email: auth.currentUser?.email || "",
+    employeeId: "",
+    team: "",
+    status: "Active"
+  });
+  const [workerProfileLoading, setWorkerProfileLoading] = useState(true);
+  const [workerProfileError, setWorkerProfileError] = useState("");
+
   // Profile state
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileView, setProfileView] = useState("menu");
@@ -87,19 +99,63 @@ function WorkerDashboard() {
   const [profileMessage, setProfileMessage] = useState("");
   const [profileError, setProfileError] = useState("");
 
-  // Online/offline monitoring
-  useEffect(() => {
-    const online = () => setIsOnline(true);
-    const offline = () => setIsOnline(false);
+  // Load the signed-in worker's details from Firestore.
+ // Listen for live updates to the signed-in worker's Firestore profile.
+useEffect(() => {
+  const currentUser = auth.currentUser;
 
-    window.addEventListener("online", online);
-    window.addEventListener("offline", offline);
+  if (!currentUser) {
+    setWorkerProfileLoading(false);
+    return undefined;
+  }
 
-    return () => {
-      window.removeEventListener("online", online);
-      window.removeEventListener("offline", offline);
-    };
-  }, []);
+  const workerRef = doc(db, "workers", currentUser.uid);
+
+  const unsubscribe = onSnapshot(
+    workerRef,
+    (workerSnapshot) => {
+      if (workerSnapshot.exists()) {
+        const data = workerSnapshot.data();
+
+        setWorkerProfile({
+          name: data.name || currentUser.displayName || "Worker",
+          phone: data.phone || "",
+          email: data.email || currentUser.email || "",
+          employeeId: data.employeeId || "",
+          team: data.team || "",
+          status: data.status || "Active"
+        });
+
+        if (data.name) {
+          setProfileName(data.name);
+          localStorage.setItem("LineSafeWorkerName", data.name);
+        }
+
+        setWorkerProfileError("");
+      } else {
+        setWorkerProfileError(
+          "Worker profile details were not found."
+        );
+      }
+
+      setWorkerProfileLoading(false);
+    },
+    (error) => {
+      console.error(
+        "Unable to listen for worker profile updates:",
+        error
+      );
+
+      setWorkerProfileError(
+        "Unable to load your worker details."
+      );
+
+      setWorkerProfileLoading(false);
+    }
+  );
+
+  return () => unsubscribe();
+}, []);
 
   // Save local data
   useEffect(() => {
@@ -434,6 +490,91 @@ function WorkerDashboard() {
             <strong>{completed}</strong>
           </div>
         </article>
+      </section>
+
+      <section
+        className="worker-details-card"
+        style={{
+          background: "#ffffff",
+          border: "1px solid #e5eaf2",
+          borderRadius: "14px",
+          padding: "20px",
+          marginBottom: "24px",
+          boxShadow: "0 4px 14px rgba(25, 55, 100, 0.05)"
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "12px",
+            flexWrap: "wrap",
+            marginBottom: "16px"
+          }}
+        >
+          <div>
+            <h2 style={{ margin: 0, color: "#1d2b45" }}>My Worker Profile</h2>
+            <p style={{ margin: "5px 0 0", color: "#68758a" }}>
+              Your registered worker information
+            </p>
+          </div>
+          <span
+            style={{
+              background: workerProfile.status.toLowerCase() === "active"
+                ? "#e7f7ef"
+                : "#fff3e5",
+              color: workerProfile.status.toLowerCase() === "active"
+                ? "#18794e"
+                : "#9a5700",
+              borderRadius: "20px",
+              padding: "7px 12px",
+              fontSize: "13px",
+              fontWeight: 700
+            }}
+          >
+            {workerProfileLoading ? "Loading status..." : workerProfile.status}
+          </span>
+        </div>
+
+        {workerProfileLoading ? (
+          <p style={{ color: "#68758a" }}>Loading your profile details...</p>
+        ) : workerProfileError ? (
+          <p role="alert" style={{ color: "#b42318" }}>{workerProfileError}</p>
+        ) : (
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+              gap: "16px"
+            }}
+          >
+            {[
+              ["Worker Name", workerProfile.name],
+              ["Phone Number", workerProfile.phone || "Not added"],
+              ["Email Address", workerProfile.email || "Not available"],
+              ["Employee ID", workerProfile.employeeId || "Not assigned"],
+              ["Assigned Team", workerProfile.team || "Not assigned"],
+              ["Work Status", workerProfile.status || "Not available"]
+            ].map(([label, value]) => (
+              <div key={label}>
+                <p
+                  style={{
+                    margin: "0 0 5px",
+                    color: "#68758a",
+                    fontSize: "12px",
+                    fontWeight: 600
+                  }}
+                >
+                  {label}
+                </p>
+                <strong style={{ color: "#1d2b45", overflowWrap: "anywhere" }}>
+                  {value}
+                </strong>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="dashboard-panels">

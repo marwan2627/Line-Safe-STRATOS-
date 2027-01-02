@@ -1,5 +1,6 @@
 
 import React, { useEffect, useState } from 'react';
+
 import {
   Box,
   Typography,
@@ -19,13 +20,28 @@ import {
   MenuItem,
   IconButton,
   Chip,
-  InputAdornment
+  InputAdornment,
+  CircularProgress,
+  Alert
 } from '@mui/material';
 
 import AddIcon from '@mui/icons-material/Add';
 import SearchIcon from '@mui/icons-material/Search';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
+
+import {
+  collection,
+  onSnapshot,
+  doc,
+  writeBatch,
+  serverTimestamp,
+  query,
+  where,
+  getDocs
+} from 'firebase/firestore';
+
+import { db } from '../../firebase';
 
 const emptyTeam = {
   teamId: '',
@@ -36,65 +52,123 @@ const emptyTeam = {
 };
 
 const Teams = () => {
-  const [teams, setTeams] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('linesafe_teams')) || [];
-    } catch {
-      return [];
-    }
-  });
+  const [teams, setTeams] = useState([]);
+  const [workers, setWorkers] = useState([]);
 
-  const [workers, setWorkers] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('linesafe_workers')) || [];
-    } catch {
-      return [];
-    }
-  });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
-  const [team, setTeam] = useState(emptyTeam);
+  const [team, setTeam] = useState({ ...emptyTeam });
   const [editingId, setEditingId] = useState(null);
+
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
+
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
 
+  // Listen to Firestore teams and workers.
   useEffect(() => {
-    localStorage.setItem('linesafe_teams', JSON.stringify(teams));
-  }, [teams]);
+    let teamsLoaded = false;
+    let workersLoaded = false;
 
-  const refreshWorkers = () => {
-    try {
-      setWorkers(JSON.parse(localStorage.getItem('linesafe_workers')) || []);
-    } catch {
-      setWorkers([]);
-    }
+    const updateLoading = () => {
+      if (teamsLoaded && workersLoaded) {
+        setLoading(false);
+      }
+    };
+
+    const unsubscribeTeams = onSnapshot(
+      collection(db, 'teams'),
+      snapshot => {
+        const list = snapshot.docs.map(item => ({
+  ...item.data(),
+  id: item.id
+}));
+        setTeams(list);
+        teamsLoaded = true;
+        updateLoading();
+      },
+      err => {
+        console.error('Team loading error:', err);
+        setError(`Unable to load teams: ${err.message}`);
+        setLoading(false);
+      }
+    );
+
+    const unsubscribeWorkers = onSnapshot(
+      collection(db, 'workers'),
+      snapshot => {
+        const list = snapshot.docs.map(item => ({
+  ...item.data(),
+  id: item.id
+}));
+        setWorkers(list);
+        workersLoaded = true;
+        updateLoading();
+      },
+      err => {
+        console.error('Worker loading error:', err);
+        setError(`Unable to load workers: ${err.message}`);
+        setLoading(false);
+      }
+    );
+
+    return () => {
+      unsubscribeTeams();
+      unsubscribeWorkers();
+    };
+  }, []);
+
+  const activeWorkers = workers.filter(
+    item => item.status !== 'Inactive'
+  );
+
+  const getWorkerName = id => {
+    const found = workers.find(item => item.id === id);
+
+    return found ? found.name : 'Worker not found';
   };
 
   const handleAdd = () => {
-    refreshWorkers();
-    setTeam(emptyTeam);
+    setTeam({ ...emptyTeam });
     setEditingId(null);
     setError('');
+    setSuccess('');
     setOpen(true);
   };
 
-  const handleEdit = (item) => {
-    refreshWorkers();
-    setTeam({ ...item, workerIds: item.workerIds || [] });
+  const handleEdit = item => {
+    setTeam({
+      teamId: item.teamId || '',
+      teamName: item.teamName || '',
+      leaderId: item.leaderId || '',
+      workerIds: item.workerIds || [],
+      status: item.status || 'Active'
+    });
+
     setEditingId(item.id);
     setError('');
+    setSuccess('');
     setOpen(true);
   };
 
-  const handleSave = () => {
-    if (!team.teamId.trim() || !team.teamName.trim() || !team.leaderId) {
-      setError('Please enter Team ID, Team Name and select a Team Leader.');
+  const handleSave = async () => {
+    if (
+      !team.teamId.trim() ||
+      !team.teamName.trim() ||
+      !team.leaderId
+    ) {
+      setError(
+        'Please enter Team ID, Team Name and select a Team Leader.'
+      );
       return;
     }
 
     const duplicate = teams.some(
       item =>
-        item.teamId.toLowerCase() === team.teamId.trim().toLowerCase() &&
+        item.teamId?.toLowerCase() ===
+          team.teamId.trim().toLowerCase() &&
         item.id !== editingId
     );
 
@@ -103,58 +177,256 @@ const Teams = () => {
       return;
     }
 
-    const leader = workers.find(
-      item => String(item.id) === String(team.leaderId)
+    const leader = activeWorkers.find(
+      item => item.id === team.leaderId
     );
 
     if (!leader) {
-      setError('Please select a valid team leader.');
+      setError('Please select a valid active team leader.');
       return;
     }
 
-    if (team.workerIds.includes(String(team.leaderId)) === false) {
-      team.workerIds = [...team.workerIds, String(team.leaderId)];
+    const selectedWorkerIds = [
+      ...new Set([
+        ...(team.workerIds || []),
+        team.leaderId
+      ])
+    ];
+
+    const invalidWorker = selectedWorkerIds.some(
+      id => !activeWorkers.some(worker => worker.id === id)
+    );
+
+    if (invalidWorker) {
+      setError('One or more selected workers are unavailable.');
+      return;
     }
 
-    const updatedTeam = {
-      ...team,
-      teamId: team.teamId.trim(),
-      teamName: team.teamName.trim(),
-      leaderId: String(team.leaderId),
-      id: editingId || Date.now()
-    };
-
-    if (editingId) {
-      setTeams(previous =>
-        previous.map(item => item.id === editingId ? updatedTeam : item)
-      );
-    } else {
-      setTeams(previous => [...previous, updatedTeam]);
-    }
-
-    setOpen(false);
-    setTeam(emptyTeam);
+    setSaving(true);
     setError('');
-  };
+    setSuccess('');
 
-  const handleDelete = (id) => {
-    if (window.confirm('Are you sure you want to delete this team?')) {
-      setTeams(previous => previous.filter(item => item.id !== id));
+    try {
+      const batch = writeBatch(db);
+
+      const teamRef = editingId
+        ? doc(db, 'teams', editingId)
+        : doc(collection(db, 'teams'));
+
+      const updatedTeam = {
+        teamId: team.teamId.trim(),
+        teamName: team.teamName.trim(),
+        leaderId: team.leaderId,
+        workerIds: selectedWorkerIds,
+        status: team.status,
+        updatedAt: serverTimestamp()
+      };
+
+      if (!editingId) {
+        updatedTeam.createdAt = serverTimestamp();
+      }
+
+      // Save the team.
+      batch.set(teamRef, updatedTeam, { merge: true });
+
+      // Remove selected workers from their previous teams.
+      teams.forEach(existingTeam => {
+        if (existingTeam.id === teamRef.id) return;
+
+        const remainingWorkers = (
+          existingTeam.workerIds || []
+        ).filter(id => !selectedWorkerIds.includes(id));
+
+        const removedAny =
+          remainingWorkers.length !==
+          (existingTeam.workerIds || []).length;
+
+        if (removedAny) {
+          const previousTeamRef = doc(
+            db,
+            'teams',
+            existingTeam.id
+          );
+
+          batch.update(previousTeamRef, {
+            workerIds: remainingWorkers,
+            leaderId:
+              selectedWorkerIds.includes(existingTeam.leaderId)
+                ? ''
+                : existingTeam.leaderId,
+            updatedAt: serverTimestamp()
+          });
+        }
+      });
+
+      // Determine the final team for each worker.
+      const finalTeams = teams
+        .filter(item => item.id !== teamRef.id)
+        .map(item => {
+          if (
+            (item.workerIds || []).some(
+              id => selectedWorkerIds.includes(id)
+            )
+          ) {
+            return {
+              ...item,
+              workerIds: (item.workerIds || []).filter(
+                id => !selectedWorkerIds.includes(id)
+              )
+            };
+          }
+
+          return item;
+        });
+
+      finalTeams.push({
+        id: teamRef.id,
+        ...updatedTeam
+      });
+
+      // Synchronize worker profile team names.
+      workers.forEach(worker => {
+        const assignedTeam = finalTeams.find(
+          item => (item.workerIds || []).includes(worker.id)
+        );
+
+        const newTeamName = assignedTeam
+          ? assignedTeam.teamName
+          : '';
+
+        if ((worker.team || '') !== newTeamName) {
+          batch.update(doc(db, 'workers', worker.id), {
+            team: newTeamName,
+            updatedAt: serverTimestamp()
+          });
+        }
+      });
+
+      await batch.commit();
+
+      setOpen(false);
+      setTeam({ ...emptyTeam });
+      setEditingId(null);
+
+      setSuccess(
+        editingId
+          ? 'Team updated and worker assignments synchronized.'
+          : 'Team created and worker assignments synchronized.'
+      );
+
+    } catch (err) {
+      console.error('Team save error:', err);
+
+      setError(
+        `Unable to save team: ${err.message || 'Unknown error'}`
+      );
+    } finally {
+      setSaving(false);
     }
   };
 
-  const getWorkerName = (id) => {
-    const found = workers.find(item => String(item.id) === String(id));
-    return found ? found.name : 'Worker not found';
+  const handleDelete = async id => {
+    const selectedTeam = teams.find(item => item.id === id);
+
+    if (!selectedTeam) return;
+
+    if (
+      !window.confirm(
+        'Are you sure you want to delete this team?'
+      )
+    ) {
+      return;
+    }
+
+    setSaving(true);
+    setError('');
+    setSuccess('');
+
+    try {
+      // Do not delete teams that are still referenced.
+      const linesQuery = query(
+        collection(db, 'lines'),
+        where('teamId', '==', id)
+      );
+
+      const assignmentsQuery = query(
+        collection(db, 'assignments'),
+        where('teamId', '==', id)
+      );
+
+      const [lineSnapshot, assignmentSnapshot] =
+        await Promise.all([
+          getDocs(linesQuery),
+          getDocs(assignmentsQuery)
+        ]);
+
+      if (
+        !lineSnapshot.empty ||
+        !assignmentSnapshot.empty
+      ) {
+        setError(
+          'This team is linked to transmission lines or inspection assignments. Remove those references before deleting it.'
+        );
+        return;
+      }
+
+      const batch = writeBatch(db);
+
+      batch.delete(doc(db, 'teams', id));
+
+      // Clear worker team names, unless they belong to another team.
+      (selectedTeam.workerIds || []).forEach(workerId => {
+        const worker = workers.find(
+          item => item.id === workerId
+        );
+
+        if (!worker) return;
+
+        const otherTeam = teams.find(
+          item =>
+            item.id !== id &&
+            (item.workerIds || []).includes(workerId)
+        );
+
+        const newTeamName = otherTeam
+          ? otherTeam.teamName
+          : '';
+
+        if ((worker.team || '') !== newTeamName) {
+          batch.update(doc(db, 'workers', workerId), {
+            team: newTeamName,
+            updatedAt: serverTimestamp()
+          });
+        }
+      });
+
+      await batch.commit();
+
+      setSuccess('Team deleted successfully.');
+
+    } catch (err) {
+      console.error('Team deletion error:', err);
+
+      setError(
+        `Unable to delete team: ${err.message || 'Unknown error'}`
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   const filteredTeams = teams.filter(item =>
-    `${item.teamId} ${item.teamName} ${getWorkerName(item.leaderId)}`
+    `${item.teamId || ''} ${item.teamName || ''} ${getWorkerName(
+      item.leaderId
+    )}`
       .toLowerCase()
       .includes(search.toLowerCase())
   );
 
-  const activeCount = teams.filter(item => item.status === 'Active').length;
+  const activeCount = teams.filter(
+    item => item.status === 'Active'
+  ).length;
+
   const inactiveCount = teams.length - activeCount;
 
   return (
@@ -174,6 +446,7 @@ const Teams = () => {
           <Typography variant="h5" fontWeight="700" color="#1E293B">
             Team Management
           </Typography>
+
           <Typography color="text.secondary" sx={{ mt: 0.5 }}>
             Create teams and manage worker assignments.
           </Typography>
@@ -193,10 +466,33 @@ const Teams = () => {
         </Button>
       </Box>
 
+      {error && !open && (
+        <Alert
+          severity="error"
+          sx={{ mb: 2 }}
+          onClose={() => setError('')}
+        >
+          {error}
+        </Alert>
+      )}
+
+      {success && (
+        <Alert
+          severity="success"
+          sx={{ mb: 2 }}
+          onClose={() => setSuccess('')}
+        >
+          {success}
+        </Alert>
+      )}
+
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
+          gridTemplateColumns: {
+            xs: '1fr',
+            sm: 'repeat(3, 1fr)'
+          },
           gap: 2,
           mb: 3
         }}
@@ -209,11 +505,16 @@ const Teams = () => {
           <Paper
             key={item.label}
             elevation={0}
-            sx={{ p: 2.5, border: '1px solid #E2E8F0', borderRadius: 2 }}
+            sx={{
+              p: 2.5,
+              border: '1px solid #E2E8F0',
+              borderRadius: 2
+            }}
           >
             <Typography color="text.secondary" variant="body2">
               {item.label}
             </Typography>
+
             <Typography variant="h4" fontWeight="700" sx={{ mt: 1 }}>
               {item.value}
             </Typography>
@@ -223,7 +524,11 @@ const Teams = () => {
 
       <Paper
         elevation={0}
-        sx={{ border: '1px solid #E2E8F0', borderRadius: 2, p: 2 }}
+        sx={{
+          border: '1px solid #E2E8F0',
+          borderRadius: 2,
+          p: 2
+        }}
       >
         <TextField
           fullWidth
@@ -241,68 +546,95 @@ const Teams = () => {
           }}
         />
 
-        <TableContainer>
-          <Table>
-            <TableHead>
-              <TableRow sx={{ bgcolor: '#F8FAFC' }}>
-                <TableCell><b>Team ID</b></TableCell>
-                <TableCell><b>Team Name</b></TableCell>
-                <TableCell><b>Team Leader</b></TableCell>
-                <TableCell><b>Workers</b></TableCell>
-                <TableCell><b>Status</b></TableCell>
-                <TableCell align="center"><b>Actions</b></TableCell>
-              </TableRow>
-            </TableHead>
+        {loading ? (
+          <Box sx={{ display: 'flex', justifyContent: 'center', p: 5 }}>
+            <CircularProgress />
+          </Box>
+        ) : (
+          <TableContainer>
+            <Table>
+              <TableHead>
+                <TableRow sx={{ bgcolor: '#F8FAFC' }}>
+                  <TableCell><b>Team ID</b></TableCell>
+                  <TableCell><b>Team Name</b></TableCell>
+                  <TableCell><b>Team Leader</b></TableCell>
+                  <TableCell><b>Workers</b></TableCell>
+                  <TableCell><b>Status</b></TableCell>
+                  <TableCell align="center"><b>Actions</b></TableCell>
+                </TableRow>
+              </TableHead>
 
-            <TableBody>
-              {filteredTeams.length > 0 ? (
-                filteredTeams.map(item => (
-                  <TableRow key={item.id} hover>
-                    <TableCell>{item.teamId}</TableCell>
-                    <TableCell>{item.teamName}</TableCell>
-                    <TableCell>{getWorkerName(item.leaderId)}</TableCell>
-                    <TableCell>{(item.workerIds || []).length}</TableCell>
-                    <TableCell>
-                      <Chip
-                        label={item.status}
-                        size="small"
-                        color={item.status === 'Active' ? 'success' : 'default'}
-                        variant="outlined"
-                      />
-                    </TableCell>
-                    <TableCell align="center">
-                      <IconButton
-                        color="primary"
-                        onClick={() => handleEdit(item)}
-                        title="Edit team"
-                      >
-                        <EditIcon />
-                      </IconButton>
-                      <IconButton
-                        color="error"
-                        onClick={() => handleDelete(item.id)}
-                        title="Delete team"
-                      >
-                        <DeleteIcon />
-                      </IconButton>
+              <TableBody>
+                {filteredTeams.length > 0 ? (
+                  filteredTeams.map(item => (
+                    <TableRow key={item.id} hover>
+                      <TableCell>{item.teamId}</TableCell>
+
+                      <TableCell>{item.teamName}</TableCell>
+
+                      <TableCell>
+                        {getWorkerName(item.leaderId)}
+                      </TableCell>
+
+                      <TableCell>
+                        {(item.workerIds || []).length}
+                      </TableCell>
+
+                      <TableCell>
+                        <Chip
+                          label={item.status || 'Active'}
+                          size="small"
+                          color={
+                            item.status === 'Active'
+                              ? 'success'
+                              : 'default'
+                          }
+                          variant="outlined"
+                        />
+                      </TableCell>
+
+                      <TableCell align="center">
+                        <IconButton
+                          color="primary"
+                          onClick={() => handleEdit(item)}
+                          title="Edit team"
+                          disabled={saving}
+                        >
+                          <EditIcon />
+                        </IconButton>
+
+                        <IconButton
+                          color="error"
+                          onClick={() => handleDelete(item.id)}
+                          title="Delete team"
+                          disabled={saving}
+                        >
+                          <DeleteIcon />
+                        </IconButton>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={6} align="center" sx={{ py: 5 }}>
+                      {search
+                        ? 'No matching teams found.'
+                        : 'No teams added yet. Click Add Team to get started.'}
                     </TableCell>
                   </TableRow>
-                ))
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={6} align="center" sx={{ py: 5 }}>
-                    {search
-                      ? 'No matching teams found.'
-                      : 'No teams added yet. Click Add Team to get started.'}
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </TableContainer>
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
       </Paper>
 
-      <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="sm">
+      <Dialog
+        open={open}
+        onClose={() => !saving && setOpen(false)}
+        fullWidth
+        maxWidth="sm"
+      >
         <DialogTitle>
           {editingId ? 'Edit Team' : 'Add New Team'}
         </DialogTitle>
@@ -313,7 +645,9 @@ const Teams = () => {
             fullWidth
             margin="normal"
             value={team.teamId}
-            onChange={e => setTeam({ ...team, teamId: e.target.value })}
+            onChange={e =>
+              setTeam({ ...team, teamId: e.target.value })
+            }
           />
 
           <TextField
@@ -321,7 +655,9 @@ const Teams = () => {
             fullWidth
             margin="normal"
             value={team.teamName}
-            onChange={e => setTeam({ ...team, teamName: e.target.value })}
+            onChange={e =>
+              setTeam({ ...team, teamName: e.target.value })
+            }
           />
 
           <TextField
@@ -330,15 +666,18 @@ const Teams = () => {
             fullWidth
             margin="normal"
             value={team.leaderId}
-            onChange={e => setTeam({ ...team, leaderId: e.target.value })}
+            onChange={e =>
+              setTeam({
+                ...team,
+                leaderId: e.target.value
+              })
+            }
           >
-            {workers
-              .filter(item => item.status === 'Active')
-              .map(item => (
-                <MenuItem key={item.id} value={String(item.id)}>
-                  {item.name} ({item.employeeId})
-                </MenuItem>
-              ))}
+            {activeWorkers.map(item => (
+              <MenuItem key={item.id} value={item.id}>
+                {item.name} ({item.employeeId || 'No Employee ID'})
+              </MenuItem>
+            ))}
           </TextField>
 
           <TextField
@@ -346,18 +685,35 @@ const Teams = () => {
             label="Assign Workers"
             fullWidth
             margin="normal"
-            SelectProps={{ multiple: true }}
+            SelectProps={{
+              multiple: true,
+              renderValue: selected =>
+                selected
+                  .map(id => getWorkerName(id))
+                  .join(', ')
+            }}
             value={team.workerIds}
-            onChange={e => setTeam({ ...team, workerIds: e.target.value })}
+            onChange={e =>
+              setTeam({
+                ...team,
+                workerIds: e.target.value
+              })
+            }
           >
-            {workers
-              .filter(item => item.status === 'Active')
-              .map(item => (
-                <MenuItem key={item.id} value={String(item.id)}>
-                  {item.name} ({item.employeeId})
-                </MenuItem>
-              ))}
+            {activeWorkers.map(item => (
+              <MenuItem key={item.id} value={item.id}>
+                {item.name} ({item.employeeId || 'No Employee ID'})
+              </MenuItem>
+            ))}
           </TextField>
+
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ display: 'block', mt: 0.5 }}
+          >
+            The team leader will automatically be included in the assigned workers.
+          </Typography>
 
           <TextField
             select
@@ -365,33 +721,47 @@ const Teams = () => {
             fullWidth
             margin="normal"
             value={team.status}
-            onChange={e => setTeam({ ...team, status: e.target.value })}
+            onChange={e =>
+              setTeam({
+                ...team,
+                status: e.target.value
+              })
+            }
           >
             <MenuItem value="Active">Active</MenuItem>
             <MenuItem value="Inactive">Inactive</MenuItem>
           </TextField>
 
           {error && (
-            <Typography color="error" variant="body2" sx={{ mt: 1 }}>
+            <Alert severity="error" sx={{ mt: 2 }}>
               {error}
-            </Typography>
+            </Alert>
           )}
         </DialogContent>
 
         <DialogActions sx={{ p: 2 }}>
-          <Button color="inherit" onClick={() => setOpen(false)}>
+          <Button
+            color="inherit"
+            onClick={() => setOpen(false)}
+            disabled={saving}
+          >
             Cancel
           </Button>
+
           <Button
             variant="contained"
             onClick={handleSave}
+            disabled={saving}
             sx={{ bgcolor: '#2563EB' }}
           >
-            {editingId ? 'Update Team' : 'Save Team'}
+            {saving
+              ? 'Saving...'
+              : editingId
+                ? 'Update Team'
+                : 'Save Team'}
           </Button>
         </DialogActions>
       </Dialog>
-
     </Box>
   );
 };

@@ -1,154 +1,186 @@
 
-  .login-container {
-    display: flex;
-    flex-direction: column;
-    width: 560px;
-    min-height: 520px;
-    height: auto;
-    max-width: calc(100vw - 40px);
-    background: #fff;
-    padding: 20px;
-    margin: 40px auto;
-    box-sizing: border-box;
-    border-radius: 10px;
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-  }
-  
-  .header {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 9px;
-    width: 100%;
-    margin-top: 10px;
-  }
-  
-  .text {
-  color: #2563eb;
-    font-size: 36px; /* Adjust font size if necessary */
-    font-weight: 700;
-  }
-  
-  .underline {
-    width: 50px; /* Adjust the width to your preference */
-    height: 4px;
-    background: #2563eb;
-    border-radius: 2px;
-  }
-  
-  .inputs {
-    margin-top: 30px;
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-  }
-  
-  .input {
-    display: flex;
-    align-items: center;
-    margin: auto;
-    width: 400px; /* Adjust the width to your preference */
-    height: 50px; /* Adjust the height to your preference */
-    background: #eaeaea;
-    border-radius: 6px;
-  }
-  
-  .input img {
-    margin: 0 20px;
-  }
-  
-  .input input {
-    height: 100%;
-    width: 100%;
-    background: transparent;
-    border: none;
-    outline: none;
-    color: #797979;
-    font-size: 16px; /* Adjust font size if necessary */
-  }
-  
-  .forgot-password {
-    padding-left: 20px;
-    margin-top: 20px;
-    color: #797979;
-    font-size: 16px;
-  }
-  
-  .forgot-password span {
-    color: #2563eb;
-    cursor: pointer;
-  }
-  
-  .submit-container {
-    display: flex;
-    gap: 20px;
-    margin: 40px auto 0;
-  }
-  
-  .submit {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    width: 150px; /* Adjust the width to your preference */
-    height: 40px; /* Adjust the height to your preference */
-    color: #fff;
-    background: #2563eb;
-    border-radius: 20px;
-    font-size: 16px; /* Adjust font size if necessary */
-    font-weight: 700;
-    cursor: pointer;
-  }
-  .gray{
-    background: #eaeaea;
-    color: #676767;
-  }
-  .linesafe-logo {
-    width: 90px;
-    height: 90px;
-    object-fit: contain;
-    display: block;
-    margin: 0 auto 5px;
+.login-container {
+  display: flex;
+  flex-direction: column;
+  width: 560px;
+  min-height: 520px;
+  height: auto;
+  max-width: calc(100vw - 40px);
+  background: #fff;
+  padding: 20px;
+  margin: 40px auto;
+  box-sizing: border-box;
+  border-radius: 10px;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
 }
 
-.brand-name {
-    font-size: 28px;
-    font-weight: 700;
-    color: #2563eb;
-    text-align: center;
-    margin-bottom: 15px;
-}
-/* Fix login header being affected by dashboard CSS */
 .login-container .header {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-start;
-    width: 100%;
-    height: auto;
-    min-height: 0;
-    padding: 0;
-    margin: 10px 0 0;
-    border: none;
-    background: transparent;
-    position: static;
-    z-index: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  margin: 10px 0 0;
+  border: none;
+  background: transparent;
+  position: static;
 }
 
 .login-container .linesafe-logo {
-    width: 90px;
-    height: 90px;
-    object-fit: contain;
-    display: block;
-    margin: 0 auto 5px;
+  width: 90px;
+  height: 90px;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto 5px;
 }
 
 .login-container .text {
-    color: #2563eb;
-    font-size: 36px;
-    font-weight: 700;
-    line-height: 1.2;
+  color: #2563eb;
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.underline {
+  width: 50px;
+  height: 4px;
+  background: #2563eb;
+  border-radius: 2px;
 }
 
 .login-container .inputs {
+  margin-top: 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.login-container .input {
+  display: flex;
+  align-items: center;
+  margin: auto;
+  width: 400px;
+  max-width: 100%;
+  height: 50px;
+  background: #eaeaea;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.login-container .input img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  margin: 0 20px;
+}
+
+.login-container .input input {
+  height: 100%;
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #333;
+  font-size: 16px;
+}
+
+.phone-symbol {
+  padding: 0 12px 0 18px;
+  color: #2563eb;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.login-container .forgot-password {
+  padding-left: 20px;
+  margin-top: 20px;
+  color: #797979;
+  font-size: 14px;
+}
+
+.login-container .forgot-password span {
+  color: #2563eb;
+}
+
+.submit-container {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 20px;
+  margin: 40px auto 20px;
+}
+
+.login-container .submit {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 150px;
+  height: 40px;
+  color: #fff;
+  background: #2563eb;
+  border: none;
+  border-radius: 20px;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.login-container .submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.login-container .gray {
+  background: #eaeaea;
+  color: #676767;
+}
+
+.login-container .error-message {
+  color: #dc2626;
+  text-align: center;
+  font-size: 14px;
+  margin: 15px 5px 0;
+}
+
+.brand-name {
+  font-size: 28px;
+  font-weight: 700;
+  color: #2563eb;
+  text-align: center;
+  margin-bottom: 15px;
+}
+
+@media (max-width: 480px) {
+  .login-container {
+    width: 100%;
+    max-width: calc(100vw - 24px);
+    margin: 20px auto;
+    padding: 16px;
+  }
+
+  .login-container .text {
+    font-size: 30px;
+  }
+
+  .login-container .input {
+    width: 100%;
+  }
+
+  .login-container .input img {
+    margin: 0 12px;
+  }
+
+  .submit-container {
+    gap: 10px;
     margin-top: 30px;
+  }
+
+  .login-container .submit {
+    width: 125px;
+  }
 }
