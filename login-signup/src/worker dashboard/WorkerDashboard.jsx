@@ -15,7 +15,6 @@ import { auth, db } from "../firebase";
 
 function WorkerDashboard() {
   const [currentPage, setCurrentPage] = useState("dashboard");
-
   // Main data
   const [tasks, setTasks] = useState(() => {
     try {
@@ -24,6 +23,8 @@ function WorkerDashboard() {
       return [];
     }
   });
+
+ 
 
   const [photos, setPhotos] = useState(() => {
     try {
@@ -41,7 +42,6 @@ function WorkerDashboard() {
     }
   });
 
-  const [isOnline, setIsOnline] = useState(navigator.onLine);
 
   // SOS state
   const [sosActive, setSosActive] = useState(true);
@@ -60,6 +60,19 @@ function WorkerDashboard() {
   // Task filters
   const [taskSearch, setTaskSearch] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("All");
+  const [statusFilter, setStatusFilter] = useState("All");
+
+  // Worker information from the Firestore worker profile.
+  const [workerProfile, setWorkerProfile] = useState({
+    name: auth.currentUser?.displayName || "Worker",
+    phone: "",
+    email: auth.currentUser?.email || "",
+    employeeId: "",
+    team: "",
+    status: "Active"
+  });
+  const [workerProfileLoading, setWorkerProfileLoading] = useState(true);
+  const [workerProfileError, setWorkerProfileError] = useState("");
 
   // Worker information from the Firestore worker profile.
   const [workerProfile, setWorkerProfile] = useState({
@@ -589,7 +602,7 @@ useEffect(() => {
               className="donut-chart"
               style={{
                 background: `conic-gradient(
-                  #3978e7 0 ${total ? pending / total * 100 : 100}%,
+                  #3a7f9c 0 ${total ? pending / total * 100 : 100}%,
                   #f2a43a ${total ? pending / total * 100 : 100}% ${total ? (pending + inProgress) / total * 100 : 100}%,
                   #31ad79 ${total ? (pending + inProgress) / total * 100 : 100}% 100%
                 )`
@@ -671,7 +684,7 @@ useEffect(() => {
     </>
   );
 
-  // TASKS PAGE
+  
   const Tasks = () => {
     const filteredTasks = tasks.filter((task) => {
       const matchesSearch = String(task.title || "")
@@ -684,20 +697,52 @@ useEffect(() => {
         priorityFilter === "All" ||
         priority === priorityFilter;
 
-      return matchesSearch && matchesPriority;
+      const status = task.status || "Pending";
+
+const matchesStatus =
+  statusFilter === "All" || status === statusFilter;
+
+return matchesSearch && matchesPriority && matchesStatus;
     });
 
     return (
       <div className="tasks-page-content">
-        <div className="tasks-online">
-          <span className="online-dot"></span>
-          {isOnline ? "Online" : "Offline"}
-        </div>
+        
 
         <div className="tasks-title">
           <h1>My Assigned Task</h1>
           <p>View and manage your assigned work.</p>
         </div>
+        {/* TASK SUMMARY CARDS */}
+<div className="task-summary-grid">
+
+  <div className="task-summary-card assigned">
+    <h3>Assigned Tasks</h3>
+    <p className="summary-count">{tasks.length}</p>
+  </div>
+
+  <div className="task-summary-card pending">
+    <h3>Pending</h3>
+    <p className="summary-count">
+      {tasks.filter(task => (task.status || "Pending") === "Pending").length}
+    </p>
+  </div>
+
+  <div className="task-summary-card progress">
+    <h3>In Progress</h3>
+    <p className="summary-count">
+      {tasks.filter(task => task.status === "In Progress").length}
+    </p>
+  </div>
+
+  <div className="task-summary-card completed">
+    <h3>Completed</h3>
+    <p className="summary-count">
+      {tasks.filter(task => task.status === "Completed").length}
+    </p>
+  </div>
+
+</div>
 
         <section className="assignment-filter-card">
           <h2>Assignment Filters</h2>
@@ -722,12 +767,22 @@ useEffect(() => {
             <option value="Medium">Medium Priority</option>
             <option value="Low">Low Priority</option>
           </select>
+          <select
+  value={statusFilter}
+  onChange={(event) => setStatusFilter(event.target.value)}
+>
+  <option value="All">Task Status</option>
+  <option value="Pending">Pending</option>
+  <option value="In Progress">In Progress</option>
+  <option value="Completed">Completed</option>
+</select>
 
           <button
             className="clear-filter-button"
             onClick={() => {
               setTaskSearch("");
               setPriorityFilter("All");
+              setStatusFilter("All");
             }}
           >
             Clear Filters
@@ -827,9 +882,7 @@ useEffect(() => {
           </p>
         </div>
 
-        <span className="photos-online">
-          <i></i> {isOnline ? "Online" : "Offline"}
-        </span>
+        
       </div>
 
       <section className="photo-stats">
@@ -1548,7 +1601,7 @@ useEffect(() => {
         return <Dashboard />;
 
       case "tasks":
-        return <Tasks />;
+        return Tasks ();
 
       case "sos":
         return <SOS />;
@@ -1563,6 +1616,25 @@ useEffect(() => {
         return <Dashboard />;
     }
   };
+  useEffect(() => {
+  window.scrollTo({
+    top: 0,
+    left: 0,
+    behavior: "instant"
+  });
+
+  const mainContent = document.querySelector(
+    ".worker-dashboard .main-content"
+  );
+
+  if (mainContent) {
+    mainContent.scrollTo({
+      top: 0,
+      left: 0,
+      behavior: "instant"
+    });
+  }
+}, [currentPage]);
 
   return (
     <div className="app worker-dashboard">
@@ -1671,17 +1743,7 @@ useEffect(() => {
                         "No email available"}
                     </span>
 
-                    <span className="profile-connection">
-                      <i
-                        className={
-                          isOnline ? "status-green" : "status-red"
-                        }
-                      >
-                        ●
-                      </i>
-
-                      {isOnline ? "Online" : "Offline"}
-                    </span>
+                    
 
                     <button
                       type="button"
@@ -1794,13 +1856,7 @@ useEffect(() => {
         </div>
       </header>
 
-      {!isOnline && (
-        <div className="offline-indicator">
-          You are currently offline. Your locally saved data
-          remains available.
-        </div>
-      )}
-
+    
       {/* Camera popup */}
       {cameraOpen && (
         <div className="camera-modal">
@@ -1870,18 +1926,7 @@ useEffect(() => {
 
           <h2>Welcome back, {profileName}!</h2>
 
-          <p className="online-status">
-            <span
-              className={
-                isOnline ? "status-green" : "status-red"
-              }
-            >
-              ●
-            </span>
-
-            {isOnline ? "Online" : "Offline"}
-          </p>
-
+          
           <div className="sidebar-links">
             {navItems.map((item) => (
               <button
